@@ -9,7 +9,7 @@
 #include <sys/time.h>
 #include <vector>
 #include <LittleFS.h>
-#include <New>
+#include <new>
 
 // ==========================================
 // Configurações da Rede Mesh
@@ -21,6 +21,8 @@
 // ==========================================
 // Configurações do Infravermelho
 // ==========================================
+// GPIO4 serve nas duas placas: na NodeMCU (ESP8266) é o D2, e na ESP32 não é
+// pino de strapping nem só-entrada.
 #define IR_SEND_PIN 4
 
 // ==========================================
@@ -40,6 +42,8 @@ void dispararStringRaw(const char* rawStr);
 void pedirHoraSeNecessario();
 void carregarAgendamentos();
 void responderAck(uint32_t para, long seq);
+uint32_t idDaPlaca();
+std::vector<String> listarArquivosFlash();
 
 // ==========================================
 // Variáveis

@@ -19,6 +19,53 @@ Task tarefaChecagem(5000, TASK_FOREVER, &checarAgendamentos);
 Task tarefaPedirHora(30000, TASK_FOREVER, &pedirHoraSeNecessario);
 
 // =======================================================================
+// Diferenças entre ESP8266 e ESP32
+// =======================================================================
+
+// Identificador de fábrica da placa (os 3 últimos bytes do MAC), usado no ID
+// padrão "CI-xxxxxx". Na ESP32 não existe ESP.getChipId(), então o valor é
+// montado a partir do MAC gravado no eFuse, igual ao que a ESP8266 devolve.
+uint32_t idDaPlaca() {
+#if defined(ESP32)
+  uint64_t mac = ESP.getEfuseMac(); // byte 0 do MAC fica no bit menos significativo
+  uint32_t id = 0;
+  for (int i = 0; i < 3; i++) {
+    id = (id << 8) | ((mac >> (8 * (3 + i))) & 0xFF);
+  }
+  return id;
+#else
+  return ESP.getChipId();
+#endif
+}
+
+// Nomes (sem a "/" inicial) dos arquivos na raiz da flash. A ESP8266 usa
+// LittleFS.openDir() e a ESP32 só tem File::openNextFile().
+std::vector<String> listarArquivosFlash() {
+  std::vector<String> nomes;
+#if defined(ESP32)
+  File raiz = LittleFS.open("/");
+  if (!raiz || !raiz.isDirectory()) return nomes;
+  File f = raiz.openNextFile();
+  while (f) {
+    if (!f.isDirectory()) {
+      String nome = f.name();
+      if (nome.startsWith("/")) nome = nome.substring(1); // cores antigos devolvem o caminho
+      nomes.push_back(nome);
+    }
+    f.close();
+    f = raiz.openNextFile();
+  }
+  raiz.close();
+#else
+  Dir dir = LittleFS.openDir("/");
+  while (dir.next()) {
+    nomes.push_back(dir.fileName());
+  }
+#endif
+  return nomes;
+}
+
+// =======================================================================
 // Função auxiliar para imprimir dados da flash na Serial.
 // Só compila com -D DEBUG_FLASH: despejar todos os códigos na serial a cada
 // Add_Code bloqueava o nó por vários segundos e travava o mesh.update().
@@ -29,15 +76,13 @@ void imprimirArquivosFlash() {
   Serial.println("[LITTLEFS] LISTANDO ARQUIVOS SALVOS NA FLASH");
   Serial.println("==================================================");
 
-  Dir dir = LittleFS.openDir("/"); //[cite: 2]
   int contadorDeArquivos = 0;
 
-  while (dir.next()) { //[cite: 2]
-    String nomeArquivo = dir.fileName(); //[cite: 2]
-    File f = LittleFS.open("/" + nomeArquivo, "r"); //[cite: 2]
+  for (const String &nomeArquivo : listarArquivosFlash()) {
+    File f = LittleFS.open("/" + nomeArquivo, "r");
     if (f) {
       size_t tamanho = f.size();
-      Serial.printf("-> Arquivo: '%s' (%d bytes)\n", nomeArquivo.c_str(), tamanho);
+      Serial.printf("-> Arquivo: '%s' (%u bytes)\n", nomeArquivo.c_str(), (unsigned) tamanho);
       Serial.print("   Conteudo: ");
       while (f.available()) {
         Serial.write(f.read());
@@ -93,6 +138,20 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
   deserializeJson(docBasico, msg, DeserializationOption::Filter(filter));
 
   String command = docBasico["command"];
+
+  // --- TRATAMENTO: PING (medição da malha, tarefa 3) ---
+  // Fica logo no começo e responde na hora: qualquer atraso aqui (Serial.print,
+  // outro processamento) entraria no RTT medido.
+  if (command == "Ping" && docBasico["id"] == myID) {
+    JsonDocument docPong;
+    docPong["command"] = "Pong";
+    docPong["de"]      = myID;
+    docPong["seq"]     = docBasico["seq"];
+    String pongJSON;
+    serializeJson(docPong, pongJSON);
+    mesh.sendSingle(nodeId_de_quem_enviou, pongJSON);
+    return;
+  }
 
   // --- TRATAMENTO: REQUISIÇÃO DE ID ---
   if (command == "Require_IDs") {
@@ -165,9 +224,9 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
       listaAgendamentos.clear(); 
       
       // CORREÇÃO: Remove todos os arquivos exceto nodeID.txt
-      Dir dir = LittleFS.openDir("/"); //[cite: 2]
-      while (dir.next()) { //[cite: 2]
-          String nomeArquivo = dir.fileName(); //[cite: 2]
+      // A lista é montada antes de apagar: remover arquivos no meio da
+      // varredura do diretório pode pular entradas na ESP32.
+      for (const String &nomeArquivo : listarArquivosFlash()) {
           if (nomeArquivo != "nodeID.txt") {
               LittleFS.remove("/" + nomeArquivo);
           }
@@ -212,13 +271,21 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
 
   // --- TRATAMENTO: DISPARO MANUAL ---
   if (command == "Dispatch" && docBasico["id"] == myID) {
-      // TODO(tarefa 2): se a mensagem tiver "seq" e ele for igual a
-      // ultimoSeqExecutado, é um reenvio de algo que já foi executado (o Ack
-      // se perdeu). Nesse caso não disparar o IR de novo: só responder o Ack
-      // outra vez e sair do bloco.
-
       JsonDocument docRaw;
       deserializeJson(docRaw, msg);
+
+      // Entrega confiável (tarefa 2). Sem "seq" = formato antigo: executa
+      // normalmente e não responde Ack.
+      const bool temSeq = docRaw["seq"].is<long>();
+      const long seqRecebido = temSeq ? docRaw["seq"].as<long>() : 0;
+
+      // Mesmo seq do último comando executado = a central reenviou porque o Ack
+      // se perdeu. Responde o Ack de novo e sai SEM disparar o IR outra vez.
+      if (temSeq && seqRecebido == ultimoSeqExecutado) {
+          Serial.printf("[ACK] seq %ld repetido: nao executa de novo, reenvia o Ack\n", seqRecebido);
+          responderAck(nodeId_de_quem_enviou, seqRecebido);
+          return;
+      }
 
       if (docRaw.containsKey("raw")) {
           const char* rawStr = docRaw["raw"];
@@ -236,29 +303,30 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
       if (docRaw.containsKey("status")) powerStatus = (docRaw["status"] == "Ligado");
       if (docRaw.containsKey("temp")) temperaturaAlvo = docRaw["temp"].as<int>();
       
-      enviarStatusCentral(); 
+      enviarStatusCentral();
 
-      // TODO(tarefa 2): confirmar a execução com
-      // responderAck(nodeId_de_quem_enviou, seq) e guardar o seq em
-      // ultimoSeqExecutado. Mensagens sem "seq" (formato antigo) não têm Ack.
-  }
-
-  // --- TRATAMENTO: PING (medição da malha) ---
-  if (command == "Ping" && docBasico["id"] == myID) {
-      // TODO(tarefa 3): responder {"command":"Pong","de":myID,"seq":<mesmo seq>}
-      // com mesh.sendSingle(nodeId_de_quem_enviou, ...), sem fazer mais nada,
-      // para que o tempo medido seja só o da rede.
+      // O Ack só sai depois do IR disparado: confirma a EXECUÇÃO, não só o recebimento.
+      if (temSeq) {
+          ultimoSeqExecutado = seqRecebido;
+          responderAck(nodeId_de_quem_enviou, seqRecebido);
+      }
   }
 }
 
 // =======================================================================
 // Confirmação de entrega (tarefa 2)
 // =======================================================================
-// Deve mandar {"command":"Ack","de":myID,"seq":seq} só para "para" (a ponte).
+// Vai por sendSingle para quem mandou (a ponte), que imprime tudo o que recebe
+// da malha na serial; a central lê o Ack de lá. Não usar broadcast.
 void responderAck(uint32_t para, long seq) {
-  // TODO(tarefa 2): montar o JSON acima e enviar com mesh.sendSingle(para, ...).
-  (void) para;
-  (void) seq;
+  JsonDocument docAck;
+  docAck["command"] = "Ack";
+  docAck["de"]      = myID;
+  docAck["seq"]     = seq;
+
+  String ackJSON;
+  serializeJson(docAck, ackJSON);
+  mesh.sendSingle(para, ackJSON);
 }
 
 void dispararStringRaw(const char* rawStr) { 
@@ -385,7 +453,7 @@ void carregarAgendamentos() {
   }
   f.close();
 
-  Serial.printf("%d agendamento(s) carregado(s) da Flash.\n", listaAgendamentos.size());
+  Serial.printf("%u agendamento(s) carregado(s) da Flash.\n", (unsigned) listaAgendamentos.size());
 }
 
 void checarAgendamentos() {
@@ -445,7 +513,7 @@ void setup() {
   } else {
       // ID padrão único por placa: com um ID fixo ("CI000"), duas placas novas
       // tinham o mesmo nome e um Change_ID renomeava as duas.
-      myID = "CI-" + String(ESP.getChipId(), HEX);
+      myID = "CI-" + String(idDaPlaca(), HEX);
       myID.toUpperCase();
   }
 
