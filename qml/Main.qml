@@ -31,13 +31,20 @@ ApplicationWindow {
                 textoErro.text = errorMessage
                 popupErro.open()
             }
+
+            // Tarefa 2: o nó não confirmou o comando depois de todas as tentativas.
+            function onDeliveryFailed(idEsp, command) {
+                textoErro.text = "Sem confirmação de \"" + idEsp + "\" para \"" + command
+                               + "\" depois de 3 tentativas. O comando pode não ter sido executado."
+                popupErro.open()
+            }
         }
 
         Popup {
             id: popupErro
             anchors.centerIn: parent
             width: 300
-            height: 150
+            height: 200
             modal: true
             focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside

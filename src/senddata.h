@@ -13,6 +13,10 @@
 #include <QTimer>
 #include <QDate>
 #include <QHash>
+#include <QPair>
+#include <QList>
+#include <QElapsedTimer>
+#include <QDateTime>
 
 class SendData : public QObject
 {
@@ -41,12 +45,15 @@ signals:
     void errorOccurred(QString errorMessage);
     // Emitido quando uma mensagem confiável esgota as tentativas sem Ack.
     void deliveryFailed(QString idEsp, QString command);
+    // Emitido quando o Ack chega; rttMs conta desde o primeiro envio.
+    void deliveryConfirmed(QString idEsp, QString command, int rttMs);
     void syncStarted(int totalPacotes);
     void syncProgress(int pacotesRestantes);
     void syncFinished();
 
 private slots:
     void process_data();
+    void checar_pendentes();
 
 private:
     QSerialPort *serial;
@@ -57,9 +64,26 @@ private:
     qint64 ultimoEnvioHora = 0;
     QQueue<QJsonObject> filaDeMensagens;
 
-    // Entrega confiável (tarefa 2)
-    int proximoSeq = 1;
-    QHash<int, QJsonObject> pendentes; // seq -> mensagem ainda sem Ack
+    // Entrega confiável (tarefa 2): stop-and-wait por comando
+    struct Pendente {
+        QJsonObject mensagem;   // a MESMA mensagem (mesmo seq) é reenviada
+        QString id;             // sala de destino
+        QString rotulo;         // texto para o usuário (ex.: "Ligar", "22")
+        int tentativas;         // quantas vezes já foi enviada
+        qint64 enviadoEm;       // ms (relógio monotônico) do primeiro envio
+        qint64 prazo;           // ms em que o timeout da tentativa atual vence
+    };
+    static constexpr int kMaxTentativas = 3;      // envio original + reenvios
+    static constexpr int kPrazoMs       = 2000;   // espera por Ack a cada tentativa
+    static constexpr int kTickMs        = 250;    // frequência de checagem
+
+    // Começa nos segundos do relógio, e não em 1: assim o seq não se repete entre
+    // uma abertura e outra da central (o nó descartaria como duplicata o 1º
+    // comando depois de reabrir). Cabe num int até 2038.
+    int proximoSeq = int(QDateTime::currentSecsSinceEpoch());
+    QHash<int, Pendente> pendentes; // seq -> mensagem ainda sem Ack
+    QTimer *timerReenvio;
+    QElapsedTimer relogio;
 };
 
 #endif // SENDDATA_H

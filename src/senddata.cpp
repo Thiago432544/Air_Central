@@ -5,6 +5,10 @@ SendData::SendData(QSerialPort *portaSerial, QObject *parent)
 {
     timerFila = new QTimer(this);
     connect(timerFila, &QTimer::timeout, this, &SendData::process_data);
+
+    relogio.start();
+    timerReenvio = new QTimer(this);
+    connect(timerReenvio, &QTimer::timeout, this, &SendData::checar_pendentes);
 }
 
 void SendData::send_command_status(QString idEsp, QString status)
@@ -99,28 +103,116 @@ void SendData::send_data(QJsonObject jsonCommand)
 // =======================================================================
 // Entrega confiável (tarefa 2)
 // =======================================================================
-// Hoje só numera e envia: a mensagem sai com "seq" e o nó devolve o mesmo
-// seq no Ack. Ainda não há espera, reenvio nem desistência.
+// A mensagem sai com "seq" e fica em "pendentes" até o nó devolver o mesmo
+// seq no Ack. Um timer único varre os pendentes: sem Ack no prazo, reenvia a
+// MESMA mensagem; depois de kMaxTentativas, desiste e emite deliveryFailed.
 void SendData::send_reliable(QJsonObject jsonCommand)
 {
-    int seq = proximoSeq++;
+    // Sem porta aberta não há o que confirmar: send_data já avisa o usuário.
+    if (!serial || !serial->isOpen()) {
+        send_data(jsonCommand);
+        return;
+    }
+
+    const QString id = jsonCommand["id"].toString();
+
+    // Um comando novo para a mesma sala substitui o anterior que ainda espera Ack:
+    // reenviar o antigo depois do novo desfaria o que o usuário acabou de pedir.
+    for (auto it = pendentes.begin(); it != pendentes.end();) {
+        if (it->id == id) {
+            qDebug() << "Comando seq" << it.key() << "substituído por um mais novo para" << id;
+            it = pendentes.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    const int seq = proximoSeq++;
     jsonCommand["seq"] = seq;
 
-    // TODO(tarefa 2): guardar a mensagem em pendentes[seq] e armar um timeout
-    // (ex.: QTimer de 2 s por mensagem, ou um timer único que varre
-    // pendentes). Se o Ack não chegar a tempo, reenviar a MESMA mensagem, com
-    // o MESMO seq (é assim que o nó reconhece a duplicata). Depois de N
-    // tentativas, tirar de pendentes e emitir
-    // deliveryFailed(id, command).
+    QString rotulo = jsonCommand["name"].toString();
+    if (rotulo.isEmpty()) rotulo = jsonCommand["command"].toString();
+
+    const qint64 agora = relogio.elapsed();
+    pendentes.insert(seq, Pendente{jsonCommand, id, rotulo, 1, agora, agora + kPrazoMs});
+
     send_data(jsonCommand);
+
+    if (!timerReenvio->isActive()) {
+        timerReenvio->start(kTickMs);
+    }
+}
+
+void SendData::checar_pendentes()
+{
+    if (pendentes.isEmpty()) {
+        timerReenvio->stop();
+        return;
+    }
+
+    // Porta fechada no meio das tentativas: não adianta reenviar.
+    const bool portaAberta = serial && serial->isOpen();
+    const qint64 agora = relogio.elapsed();
+
+    QList<QPair<QString, QString>> falhas;  // (id, rótulo) para emitir depois do laço
+
+    for (auto it = pendentes.begin(); it != pendentes.end();) {
+        if (!portaAberta) {
+            falhas.append({it->id, it->rotulo});
+            it = pendentes.erase(it);
+            continue;
+        }
+        if (agora < it->prazo) {
+            ++it;
+            continue;
+        }
+        if (it->tentativas >= kMaxTentativas) {
+            qDebug() << "Sem Ack para seq" << it.key() << "(" << it->id << it->rotulo
+                     << ") depois de" << it->tentativas << "tentativas. Desistindo.";
+            falhas.append({it->id, it->rotulo});
+            it = pendentes.erase(it);
+            continue;
+        }
+        // Reenvia a MESMA mensagem, com o MESMO seq: é isso que permite ao nó
+        // reconhecer a duplicata e não disparar o IR de novo.
+        it->tentativas++;
+        it->prazo = agora + kPrazoMs;
+        qDebug() << "Sem Ack para seq" << it.key() << ": reenviando (tentativa" << it->tentativas << ")";
+        send_data(it->mensagem);
+        ++it;
+    }
+
+    if (pendentes.isEmpty()) {
+        timerReenvio->stop();
+    }
+    for (const auto &f : falhas) {
+        emit deliveryFailed(f.first, f.second);
+    }
 }
 
 void SendData::on_ack(QString de, int seq)
 {
-    // TODO(tarefa 2): se seq estiver em pendentes, a entrega foi confirmada:
-    // remover de pendentes e parar o timeout dela. Um Ack de seq que não
-    // está em pendentes (atrasado ou repetido) só é ignorado.
-    qDebug() << "Ack recebido de" << de << "seq" << seq;
+    auto it = pendentes.find(seq);
+    if (it == pendentes.end()) {
+        // Ack atrasado, repetido ou de um comando substituído: só ignora.
+        qDebug() << "Ack ignorado (seq" << seq << "não está pendente), de" << de;
+        return;
+    }
+    if (it->id != de) {
+        qDebug() << "Aviso: Ack do seq" << seq << "veio de" << de << "mas o comando era para" << it->id;
+    }
+
+    const int rtt = int(relogio.elapsed() - it->enviadoEm);
+    qDebug() << "Ack de" << de << "seq" << seq << "confirmado em" << rtt << "ms,"
+             << it->tentativas << "tentativa(s)";
+
+    const QString id = it->id;
+    const QString rotulo = it->rotulo;
+    pendentes.erase(it);
+    if (pendentes.isEmpty()) {
+        timerReenvio->stop();
+    }
+    emit deliveryConfirmed(id, rotulo, rtt);
 }
 
 void SendData::sinc_esp_data()
