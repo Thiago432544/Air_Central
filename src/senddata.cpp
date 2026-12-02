@@ -134,7 +134,7 @@ void SendData::send_reliable(QJsonObject jsonCommand)
     if (rotulo.isEmpty()) rotulo = jsonCommand["command"].toString();
 
     const qint64 agora = relogio.elapsed();
-    pendentes.insert(seq, Pendente{jsonCommand, id, rotulo, 1, agora, agora + kPrazoMs});
+    pendentes.insert(seq, Pendente{jsonCommand, id, rotulo, 1, agora, agora + kPrazoMs, agora});
 
     send_data(jsonCommand);
 
@@ -167,8 +167,9 @@ void SendData::checar_pendentes()
             continue;
         }
         if (it->tentativas >= kMaxTentativas) {
-            qDebug() << "Sem Ack para seq" << it.key() << "(" << it->id << it->rotulo
-                     << ") depois de" << it->tentativas << "tentativas. Desistindo.";
+            qInfo().noquote() << QString("[RTT] %1 \"%2\" seq %3: SEM RESPOSTA depois de %4 tentativas (%5 ms)")
+                                     .arg(it->id, it->rotulo).arg(it.key()).arg(it->tentativas)
+                                     .arg(agora - it->enviadoEm);
             falhas.append({it->id, it->rotulo});
             it = pendentes.erase(it);
             continue;
@@ -177,7 +178,10 @@ void SendData::checar_pendentes()
         // reconhecer a duplicata e não disparar o IR de novo.
         it->tentativas++;
         it->prazo = agora + kPrazoMs;
-        qDebug() << "Sem Ack para seq" << it.key() << ": reenviando (tentativa" << it->tentativas << ")";
+        it->ultimoEnvio = agora;
+        qInfo().noquote() << QString("[RTT] %1 \"%2\" seq %3: sem Ack em %4 ms, reenviando (tentativa %5/%6)")
+                                 .arg(it->id, it->rotulo).arg(it.key()).arg(kPrazoMs)
+                                 .arg(it->tentativas).arg(kMaxTentativas);
         send_data(it->mensagem);
         ++it;
     }
@@ -202,9 +206,19 @@ void SendData::on_ack(QString de, int seq)
         qDebug() << "Aviso: Ack do seq" << seq << "veio de" << de << "mas o comando era para" << it->id;
     }
 
-    const int rtt = int(relogio.elapsed() - it->enviadoEm);
-    qDebug() << "Ack de" << de << "seq" << seq << "confirmado em" << rtt << "ms,"
-             << it->tentativas << "tentativa(s)";
+    // RTT total: do primeiro envio até o Ack (é o que o usuário espera).
+    // RTT da tentativa: só da última transmissão, o tempo de ida e volta da rede
+    // (central -> ponte -> nó -> ponte -> central) quando houve reenvio.
+    const qint64 agora = relogio.elapsed();
+    const int rtt = int(agora - it->enviadoEm);
+    const int rttTentativa = int(agora - it->ultimoEnvio);
+    if (it->tentativas == 1) {
+        qInfo().noquote() << QString("[RTT] %1 \"%2\" seq %3: Ack em %4 ms")
+                                 .arg(de, it->rotulo).arg(seq).arg(rtt);
+    } else {
+        qInfo().noquote() << QString("[RTT] %1 \"%2\" seq %3: Ack em %4 ms no total, %5 tentativas (a última levou %6 ms)")
+                                 .arg(de, it->rotulo).arg(seq).arg(rtt).arg(it->tentativas).arg(rttTentativa);
+    }
 
     const QString id = it->id;
     const QString rotulo = it->rotulo;

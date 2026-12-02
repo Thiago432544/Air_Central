@@ -72,6 +72,7 @@ private:
         int tentativas;         // quantas vezes já foi enviada
         qint64 enviadoEm;       // ms (relógio monotônico) do primeiro envio
         qint64 prazo;           // ms em que o timeout da tentativa atual vence
+        qint64 ultimoEnvio;     // ms do envio da tentativa atual (para o RTT dela)
     };
     static constexpr int kMaxTentativas = 3;      // envio original + reenvios
     static constexpr int kPrazoMs       = 2000;   // espera por Ack a cada tentativa
