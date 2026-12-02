@@ -38,6 +38,45 @@ ApplicationWindow {
                                + "\" depois de 3 tentativas. O comando pode não ter sido executado."
                 popupErro.open()
             }
+
+            // Tarefa 2: o nó confirmou (Ack) que executou o comando.
+            function onDeliveryConfirmed(idEsp, command, rttMs) {
+                textoConfirmacao.text = "✓  " + idEsp + ": \"" + command + "\" confirmado (" + rttMs + " ms)"
+                avisoConfirmacao.opacity = 1
+                timerConfirmacao.restart()
+            }
+        }
+
+        // Aviso rápido de entrega confirmada: aparece embaixo, no centro (longe do
+        // botão de sincronizar, que fica no canto) e some sozinho.
+        Rectangle {
+            id: avisoConfirmacao
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 24
+            width: textoConfirmacao.implicitWidth + 36
+            height: 40
+            radius: 20
+            color: "#16a34a"
+            opacity: 0
+            visible: opacity > 0
+            z: 100
+
+            Behavior on opacity { NumberAnimation { duration: 250 } }
+
+            Text {
+                id: textoConfirmacao
+                anchors.centerIn: parent
+                color: "white"
+                font.pixelSize: 14
+                font.bold: true
+            }
+
+            Timer {
+                id: timerConfirmacao
+                interval: 2500
+                onTriggered: avisoConfirmacao.opacity = 0
+            }
         }
 
         Popup {
