@@ -45,6 +45,39 @@ Item {
         }
     }
 
+    // Último estado que o próprio nó informou (status_update) para cada sala:
+    // { "LAB-01": { status: "Ligado", temp: "22" } }. A tela muda o botão e a
+    // temperatura na hora do clique; se a entrega falhar, volta para este estado.
+    property var estadoConfirmado: ({})
+
+    function guardarEstadoConfirmado(idEsp, status, temp) {
+        let copia = Object.assign({}, estadoConfirmado)
+        copia[idEsp] = { status: status, temp: temp }
+        estadoConfirmado = copia
+    }
+
+    Connections {
+        target: (typeof sendData !== "undefined") ? sendData : null
+        ignoreUnknownSignals: true
+
+        // Tarefa 2: o nó não confirmou o comando. O aviso de erro é mostrado pelo
+        // Main.qml; aqui só desfazemos o que o clique mudou na tela.
+        function onDeliveryFailed(idEsp, command) {
+            for (var i = 0; i < modeloLista.count; i++) {
+                if (modeloLista.get(i).name !== idEsp) continue
+                let conhecido = estadoConfirmado[idEsp]
+                if (conhecido) {
+                    modeloLista.setProperty(i, "status", conhecido.status)
+                    modeloLista.setProperty(i, "targetTemp", conhecido.temp)
+                } else if (command === "Ligar" || command === "Desligar") {
+                    // Sem estado conhecido: desfaz só o liga/desliga que falhou.
+                    modeloLista.setProperty(i, "status", command === "Ligar" ? "Desligado" : "Ligado")
+                }
+                return
+            }
+        }
+    }
+
     Connections {
         target: receiveData
         ignoreUnknownSignals: true
@@ -63,6 +96,7 @@ Item {
 
         // Estado real informado pelo nó depois de executar um comando.
         function onStatusUpdated(idEsp, status, temp) {
+            guardarEstadoConfirmado(idEsp, status, temp.toString())
             for (var i = 0; i < modeloLista.count; i++) {
                 if (modeloLista.get(i).name === idEsp) {
                     modeloLista.setProperty(i, "status", status)
