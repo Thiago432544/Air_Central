@@ -36,6 +36,10 @@ signals:
     // Mensagens novas do formato v1 (docs/REDE.md na branch rede/base-firmware)
     void ackReceived(QString de, int seq);
     void pongReceived(QString de, int seq);
+    // Topologia ao vivo: resposta da ponte, linhas de log da malha e estado da porta.
+    void topologiaRecebida(QJsonObject obj);
+    void logDaMalha(QJsonObject obj);
+    void conexaoMudou(bool aberta);
 
 private slots:
     void read_data();

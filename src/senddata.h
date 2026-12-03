@@ -34,6 +34,9 @@ public:
     Q_INVOKABLE void send_command_status(QString idEsp, QString status);
     Q_INVOKABLE void send_command_temp(QString idEsp, QString temperatura);
     Q_INVOKABLE void requireEspsId();
+    // Pede a topologia da malha à ponte. Não faz nada com a porta fechada
+    // (sem popup) e não usa a fila de sync nem os pendentes.
+    Q_INVOKABLE void request_topologia();
     Q_INVOKABLE void require_ir_read();
     Q_INVOKABLE void require_espID_change(const QString idEsp, const QString newId);
 

@@ -55,6 +55,15 @@ void SendData::requireEspsId()
     qDebug() << "Classe SendData requisitou IDs";
 }
 
+void SendData::request_topologia()
+{
+    if (!serial || !serial->isOpen()) {
+        return;
+    }
+    // Linha curta direto na porta, sem o qDebug do send_data (o poll é de 3 s).
+    serial->write("{\"command\":\"Topologia\"}\n");
+}
+
 void SendData::require_ir_read()
 {
     QJsonObject jsonRequest;

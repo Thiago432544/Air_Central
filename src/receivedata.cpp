@@ -29,6 +29,7 @@ bool ReceiveData::conectar(QString nomePorta)
     if (serialPort->isOpen()) {
         serialPort->close();
         qDebug() << "Desconectando da porta";
+        emit conexaoMudou(false);
         return false;
     } else {
         serialPort->setPortName(nomePorta);
@@ -37,6 +38,7 @@ bool ReceiveData::conectar(QString nomePorta)
 
         if (serialPort->open(QIODevice::ReadWrite)) {
             qDebug() << "Conectado com sucesso na porta:" << nomePorta;
+            emit conexaoMudou(true);
             return true;
         } else {
             qDebug() << "Erro ao iniciar!" << serialPort->errorString();
@@ -79,6 +81,7 @@ void ReceiveData::decode_data(QJsonObject jsonObject)
     // Linhas de log da ponte e dos nós, ex.: {"log":"nova_conexao","t":...,"no":...}
     if (jsonObject.contains("log")) {
         qDebug() << "Log da malha:" << QJsonDocument(jsonObject).toJson(QJsonDocument::Compact);
+        emit logDaMalha(jsonObject);
         return;
     }
 
@@ -140,7 +143,8 @@ void ReceiveData::decode_data(QJsonObject jsonObject)
     }
 
     else if (messageType == "Topologia") {
-        qDebug() << "Topologia da malha:" << QJsonDocument(jsonObject).toJson(QJsonDocument::Compact);
+        // Sem qDebug: a central pergunta a cada 3 s e isso inundaria o terminal.
+        emit topologiaRecebida(jsonObject);
     }
 }
 
