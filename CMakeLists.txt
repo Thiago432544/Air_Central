@@ -5,7 +5,7 @@ project(Central_Ar_Condicionado VERSION 0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Quick SerialPort)
+find_package(Qt6 REQUIRED COMPONENTS Quick SerialPort Test)
 find_package(Qt6${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 
 qt_standard_project_setup(REQUIRES 6.5)
@@ -29,6 +29,7 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         src/receivedata.h src/receivedata.cpp
         src/senddata.h src/senddata.cpp
         src/savedata.h src/savedata.cpp
+        src/estadomalha.h src/estadomalha.cpp
 )
 
 # 3. Propriedades do executável
@@ -55,6 +56,12 @@ add_custom_target(Scripts_Python SOURCES scripts/saci_ci.py)
 # Copia o script para o mesmo diretório onde o executável do Qt será gerado,
 # resolvendo problemas de "arquivo não encontrado" ao usar o QProcess.
 file(COPY scripts/saci_ci.py DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+
+# Testes unitários (Qt Test)
+enable_testing()
+qt_add_executable(tst_estadomalha tests/tst_estadomalha.cpp src/estadomalha.cpp)
+target_link_libraries(tst_estadomalha PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tst_estadomalha COMMAND tst_estadomalha)
 
 # 6. Instalação
 include(GNUInstallDirs)
