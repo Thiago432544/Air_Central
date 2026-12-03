@@ -1,5 +1,6 @@
 #include "estadomalha.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QVariantMap>
 #include <algorithm>
@@ -15,7 +16,10 @@ struct Filho {
 template <typename Fn>
 void percorrer(const QJsonObject &no, const QString &pai, int nivel, Fn &&visita)
 {
-    const QString id = QString::number(no.value("nodeId").toVariant().toULongLong());
+    const quint64 idNum = no.value("nodeId").toVariant().toULongLong();
+    if (idNum == 0)
+        return; // nodeId ausente ou não numérico: ignora o nó e sua subárvore
+    const QString id = QString::number(idNum);
     visita(id, pai, nivel);
 
     QList<Filho> filhos;
@@ -39,12 +43,46 @@ QString EstadoMalha::nomeDe(const QString &id) const
     return m_nomes.value(id);
 }
 
+void EstadoMalha::registrar(qint64 agoraMs, const QString &texto, const QString &tipo)
+{
+    QVariantMap item;
+    item["hora"] = QDateTime::fromMSecsSinceEpoch(agoraMs).toString("HH:mm:ss");
+    item["texto"] = texto;
+    item["tipo"] = tipo;
+    m_historico.prepend(item);
+    while (m_historico.size() > kMaxHistorico)
+        m_historico.removeLast();
+}
+
 QVariantList EstadoMalha::nos() const
 {
+    struct Item {
+        No no;
+        bool conectado;
+    };
+    QList<Item> itens;
+    for (const No &n : m_nos)
+        itens.append({n, true});
+
+    // Cada fantasma entra logo depois da subárvore do pai antigo (que pode ser
+    // outro fantasma já inserido); sem o pai na lista, vai para o fim.
+    for (const Queda &q : m_fantasmas) {
+        int pos = int(itens.size());
+        for (int p = 0; p < itens.size(); ++p) {
+            if (itens.at(p).no.id == q.paiAntigo) {
+                pos = p + 1;
+                while (pos < itens.size() && itens.at(pos).no.nivel > itens.at(p).no.nivel)
+                    ++pos;
+                break;
+            }
+        }
+        itens.insert(pos, {No{q.id, q.paiAntigo, q.nivelAntigo}, false});
+    }
+
     QVariantList lista;
-    for (int i = 0; i < m_nos.size(); ++i) {
-        const No &n = m_nos.at(i);
-        const bool ponte = (i == 0);
+    for (int i = 0; i < itens.size(); ++i) {
+        const No &n = itens.at(i).no;
+        const bool ponte = (i == 0 && itens.at(i).conectado);
         QString nome = ponte ? QStringLiteral("Ponte") : nomeDe(n.id);
         if (nome.isEmpty())
             nome = n.id;
@@ -53,7 +91,7 @@ QVariantList EstadoMalha::nos() const
         m["nome"] = nome;
         m["pai"] = n.pai;
         m["nivel"] = n.nivel;
-        m["conectado"] = true;
+        m["conectado"] = itens.at(i).conectado;
         m["ponte"] = ponte;
         lista.append(m);
     }
@@ -90,16 +128,23 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
     if (!arv.isObject())
         return;
 
+    QList<No> novos;
+    percorrer(arv.toObject(), QString(), 0,
+              [&novos](const QString &id, const QString &pai, int nivel) {
+                  novos.append({id, pai, nivel});
+              });
+    if (novos.isEmpty())
+        return; // raiz sem nodeId válido
+
     // Guarda o estado anterior (nome com que cada nó estava conectado).
-    QHash<QString, QString> paiAntes;
     QSet<QString> nomesAntes;
-    for (int i = 0; i < m_nos.size(); ++i) {
+    for (int i = 1; i < m_nos.size(); ++i) {
         const No &n = m_nos.at(i);
-        paiAntes.insert(n.id, n.pai);
-        if (i > 0 && !nomeDe(n.id).isEmpty())
+        if (!nomeDe(n.id).isEmpty())
             nomesAntes.insert(n.id + QLatin1Char('|') + nomeDe(n.id));
     }
     const bool tinhaTopologia = m_temTopologia;
+    const QList<No> antigos = m_nos;
 
     // Nomes novos (podem faltar em firmware antigo da ponte).
     const QJsonObject nomes = obj.value("nomes").toObject();
@@ -109,16 +154,80 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
             m_nomes.insert(it.key(), nome);
     }
 
-    QList<No> novos;
-    percorrer(arv.toObject(), QString(), 0,
-              [&novos](const QString &id, const QString &pai, int nivel) {
-                  novos.append({id, pai, nivel});
-              });
-
     m_nos = novos;
-    m_paiAnterior = tinhaTopologia ? paiAntes : QHash<QString, QString>();
     m_temTopologia = true;
     m_ultimaAtualizacaoMs = agoraMs;
+
+    if (tinhaTopologia) {
+        const QString raizAntiga = antigos.first().id;
+        const QString raizNova = novos.first().id;
+        auto nomeTexto = [this](const QString &id, const QString &raiz) {
+            if (id == raiz)
+                return QStringLiteral("Ponte");
+            const QString n = nomeDe(id);
+            return n.isEmpty() ? id : n;
+        };
+        auto segundos = [](qint64 ms) {
+            return QString::number(ms / 1000.0, 'f', 1).replace('.', ',');
+        };
+
+        QSet<QString> idsAntes, idsAgora;
+        for (int i = 1; i < antigos.size(); ++i) idsAntes.insert(antigos.at(i).id);
+        for (int i = 1; i < novos.size(); ++i) idsAgora.insert(novos.at(i).id);
+
+        // Sumiram (pré-ordem anterior: pais antes dos filhos).
+        for (int i = 1; i < antigos.size(); ++i) {
+            const No &n = antigos.at(i);
+            if (idsAgora.contains(n.id))
+                continue;
+            Queda q;
+            q.id = n.id;
+            q.paiAntigo = n.pai;
+            q.nivelAntigo = n.nivel;
+            q.quedaMs = agoraMs;
+            q.pendurado = idsAntes.contains(n.pai) && !idsAgora.contains(n.pai);
+            m_quedas.insert(q.id, q);
+            m_fantasmas.append(q);
+            if (q.pendurado)
+                registrar(agoraMs, QStringLiteral("%1 caiu junto (estava ligada em %2)")
+                                       .arg(nomeTexto(q.id, raizAntiga), nomeTexto(q.paiAntigo, raizAntiga)),
+                          QStringLiteral("caiu"));
+            else
+                registrar(agoraMs, QStringLiteral("%1 desconectou").arg(nomeTexto(q.id, raizAntiga)),
+                          QStringLiteral("caiu"));
+        }
+
+        // Apareceram (pré-ordem nova).
+        for (int i = 1; i < novos.size(); ++i) {
+            const No &n = novos.at(i);
+            if (idsAntes.contains(n.id))
+                continue;
+            const QString nome = nomeTexto(n.id, raizNova);
+            const auto it = m_quedas.constFind(n.id);
+            if (it != m_quedas.constEnd() && agoraMs - it->quedaMs < kLembrancaMs) {
+                const Queda q = *it;
+                const QString s = segundos(agoraMs - q.quedaMs);
+                if (!q.pendurado)
+                    registrar(agoraMs, QStringLiteral("%1 voltou após %2 s fora").arg(nome, s),
+                              QStringLiteral("voltou"));
+                else if (n.pai != q.paiAntigo)
+                    registrar(agoraMs, QStringLiteral("%1 reconectada por outro caminho em %2 s (via %3)")
+                                           .arg(nome, s, nomeTexto(n.pai, raizNova)),
+                              QStringLiteral("voltou"));
+                else
+                    registrar(agoraMs, QStringLiteral("%1 reconectada em %2 s (via %3)")
+                                           .arg(nome, s, nomeTexto(n.pai, raizNova)),
+                              QStringLiteral("voltou"));
+            } else {
+                registrar(agoraMs, QStringLiteral("%1 conectou").arg(nome), QStringLiteral("conectou"));
+            }
+            m_quedas.remove(n.id);
+        }
+        // Fantasmas de quem voltou saem já.
+        for (int i = int(m_fantasmas.size()) - 1; i >= 0; --i)
+            if (idsAgora.contains(m_fantasmas.at(i).id))
+                m_fantasmas.removeAt(i);
+    }
 
     QStringList apareceram;
     bool semNome = false;
@@ -145,13 +254,28 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
 void EstadoMalha::limpar()
 {
     m_nos.clear();
-    m_paiAnterior.clear();
+    m_fantasmas.clear();
+    m_quedas.clear();
     m_temTopologia = false;
     emit mudou();
 }
 
 void EstadoMalha::tick(qint64 agoraMs)
 {
-    Q_UNUSED(agoraMs);
-    // Reservado para a Task 3 (fantasmas e histórico).
+    bool mudouAlgo = false;
+    for (int i = int(m_fantasmas.size()) - 1; i >= 0; --i) {
+        if (agoraMs - m_fantasmas.at(i).quedaMs >= kFantasmaMs) {
+            m_fantasmas.removeAt(i);
+            mudouAlgo = true;
+        }
+    }
+    // Esquece quedas antigas (não afeta o que é exibido).
+    for (auto it = m_quedas.begin(); it != m_quedas.end();) {
+        if (agoraMs - it->quedaMs >= kLembrancaMs)
+            it = m_quedas.erase(it);
+        else
+            ++it;
+    }
+    if (mudouAlgo)
+        emit mudou();
 }

@@ -21,6 +21,7 @@ class EstadoMalha : public QObject
     Q_PROPERTY(bool haNosSemNome READ haNosSemNome NOTIFY mudou)
     Q_PROPERTY(int totalConectados READ totalConectados NOTIFY mudou)
     Q_PROPERTY(qint64 ultimaAtualizacaoMs READ ultimaAtualizacaoMs NOTIFY mudou)
+    Q_PROPERTY(QVariantList historico READ historico NOTIFY mudou)
 
 public:
     explicit EstadoMalha(QObject *parent = nullptr);
@@ -31,6 +32,7 @@ public:
     bool haNosSemNome() const;
     int totalConectados() const;
     qint64 ultimaAtualizacaoMs() const { return m_ultimaAtualizacaoMs; }
+    QVariantList historico() const { return m_historico; }
 
 public slots:
     void receberTopologia(const QJsonObject &obj, qint64 agoraMs);
@@ -49,14 +51,31 @@ private:
         int nivel = 0;
     };
 
+    // Nó que caiu: fica como fantasma por kFantasmaMs e é lembrado por kLembrancaMs.
+    struct Queda {
+        QString id;
+        QString paiAntigo;
+        int nivelAntigo = 0;
+        qint64 quedaMs = 0;
+        bool pendurado = false; // o pai antigo também sumiu na mesma comparação
+    };
+
     static constexpr qint64 kIntervaloPedidoIdsMs = 10000;
+    static constexpr qint64 kFantasmaMs = 5000;
+    static constexpr qint64 kLembrancaMs = 300000;
+    static constexpr int kMaxHistorico = 20;
+
+    void registrar(qint64 agoraMs, const QString &texto, const QString &tipo);
 
     QString nomeDe(const QString &id) const;
 
     // Nós da topologia atual, em pré-ordem (filhos por nodeId crescente).
     QList<No> m_nos;
-    // Topologia anterior (conjunto de nós e pai de cada um) para a Task 3.
-    QHash<QString, QString> m_paiAnterior;
+    // Quedas ainda exibidas como fantasma (ordem de queda; pais antes dos filhos).
+    QList<Queda> m_fantasmas;
+    // Quedas lembradas (inclui fantasmas já expirados) para medir o retorno.
+    QHash<QString, Queda> m_quedas;
+    QVariantList m_historico; // mais novo primeiro
 
     QHash<QString, QString> m_nomes; // nodeId -> nome da sala (sobrevive a limpar)
     bool m_temTopologia = false;

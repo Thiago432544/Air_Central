@@ -2,6 +2,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QRegularExpression>
 
 #include "../src/estadomalha.h"
 
@@ -152,6 +153,170 @@ private slots:
         QSignalSpy spy2(&n, &EstadoMalha::precisaDeIds);
         n.receberTopologia(topo(kArvore), 0);
         QCOMPARE(spy2.count(), 0);
+    }
+
+    // ---- Task 3: quedas, fantasmas e histórico ----
+
+private:
+    static QStringList textos(EstadoMalha &m)
+    {
+        QStringList r;
+        for (const QVariant &v : m.historico())
+            r << v.toMap().value("texto").toString();
+        return r;
+    }
+    static QVariantMap achaNo(EstadoMalha &m, const QString &id)
+    {
+        for (const QVariant &v : m.nos())
+            if (v.toMap().value("nodeId").toString() == id)
+                return v.toMap();
+        return QVariantMap();
+    }
+
+private slots:
+    void quedaDiretaEVolta()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        QCOMPARE(m.historico().at(0).toMap().value("texto").toString(), QString("A desconectou"));
+        QCOMPARE(m.historico().at(0).toMap().value("tipo").toString(), QString("caiu"));
+        const QVariantMap f = achaNo(m, "20");
+        QVERIFY(!f.isEmpty());
+        QVERIFY(!f.value("conectado").toBool());
+        QCOMPARE(f.value("pai").toString(), QString("1"));
+        QCOMPARE(f.value("nivel").toInt(), 1);
+        QCOMPARE(m.totalConectados(), 0);
+        QVERIFY(m.salasConectadas().isEmpty());
+
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]}})"), 43000);
+        QCOMPARE(m.historico().at(0).toMap().value("texto").toString(), QString("A voltou após 42,0 s fora"));
+        QCOMPARE(m.historico().at(0).toMap().value("tipo").toString(), QString("voltou"));
+        QCOMPARE(m.nos().size(), 2);
+        QVERIFY(achaNo(m, "20").value("conectado").toBool());
+    }
+
+    void penduradoReconectaPorOutroCaminho()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20,"subs":[{"nodeId":30}]},{"nodeId":40}]},)"
+                                R"("nomes":{"20":"A","30":"B","40":"C"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":40}]}})"), 1000);
+        QVERIFY(textos(m).contains("A desconectou"));
+        QVERIFY(textos(m).contains("B caiu junto (estava ligada em A)"));
+        QVERIFY(!achaNo(m, "30").value("conectado").toBool());
+        QCOMPARE(achaNo(m, "30").value("pai").toString(), QString("20"));
+        QCOMPARE(achaNo(m, "30").value("nivel").toInt(), 2);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":40,"subs":[{"nodeId":30}]}]}})"), 7200);
+        QCOMPARE(textos(m).at(0), QString("B reconectada por outro caminho em 6,2 s (via C)"));
+        QVERIFY(achaNo(m, "30").value("conectado").toBool());
+        QVERIFY(!achaNo(m, "20").isEmpty());
+    }
+
+    void penduradoVoltaPeloMesmoPai()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20,"subs":[{"nodeId":30}]},{"nodeId":40}]},)"
+                                R"("nomes":{"20":"A","30":"B","40":"C"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":40}]}})"), 1000);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20,"subs":[{"nodeId":30}]},{"nodeId":40}]}})"), 9000);
+        QVERIFY(textos(m).contains("B reconectada em 8,0 s (via A)"));
+        QVERIFY(textos(m).contains("A voltou após 8,0 s fora"));
+    }
+
+    void noNovoConecta()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":50}]},"nomes":{"50":"N"}})"), 500);
+        QCOMPARE(m.historico().size(), 1);
+        QCOMPARE(textos(m).at(0), QString("N conectou"));
+        QCOMPARE(m.historico().at(0).toMap().value("tipo").toString(), QString("conectou"));
+    }
+
+    void primeiraTopologiaSemHistorico()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(kArvore), 0);
+        QVERIFY(m.historico().isEmpty());
+        m.limpar();
+        m.receberTopologia(topo(kArvore), 100);
+        QVERIFY(m.historico().isEmpty());
+    }
+
+    void fantasmaSomeDepoisDe5s()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        QSignalSpy spy(&m, &EstadoMalha::mudou);
+        m.tick(5999);
+        QVERIFY(!achaNo(m, "20").isEmpty());
+        QCOMPARE(spy.count(), 0);
+        m.tick(6000);
+        QVERIFY(achaNo(m, "20").isEmpty());
+        QCOMPARE(spy.count(), 1);
+        m.tick(7000);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    void quedaEsquecidaDepoisDe5min()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        m.tick(6000);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]}})"), 301000);
+        QCOMPARE(textos(m).at(0), QString("A conectou"));
+    }
+
+    void voltaAntesDos5sRemoveFantasma()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]}})"), 2000);
+        QCOMPARE(m.nos().size(), 2);
+        QVERIFY(achaNo(m, "20").value("conectado").toBool());
+        QCOMPARE(textos(m).at(0), QString("A voltou após 1,0 s fora"));
+    }
+
+    void historicoLimitadoA20()
+    {
+        EstadoMalha m;
+        const QJsonObject com = topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})");
+        const QJsonObject sem = topo(R"({"arvore":{"nodeId":1}})");
+        m.receberTopologia(com, 0);
+        for (int i = 1; i <= 25; ++i)
+            m.receberTopologia(i % 2 ? sem : com, i * 1000);
+        QCOMPARE(m.historico().size(), 20);
+        QCOMPARE(textos(m).at(0), QString("A desconectou")); // i=25 (ímpar) é queda
+    }
+
+    void horaNoFormato()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        QVERIFY(QRegularExpression("^\\d\\d:\\d\\d:\\d\\d$")
+                    .match(m.historico().at(0).toMap().value("hora").toString()).hasMatch());
+    }
+
+    void limparApagaFantasmasMasMantemHistorico()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1}})"), 1000);
+        m.limpar();
+        QVERIFY(m.nos().isEmpty());
+        QCOMPARE(m.historico().size(), 1);
+    }
+
+    void noSemNodeIdValidoEIgnorado()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"foo":1},{"nodeId":"x"}]}})"), 0);
+        QCOMPARE(campo(m, "nodeId"), (QStringList{"1", "20"}));
     }
 };
 
