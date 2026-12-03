@@ -87,8 +87,7 @@ void imprimirTopologia() {
   Serial.print(",\"arvore\":");
   Serial.print(mesh.subConnectionJson());
 
-  size_t n = tabelaRotas.size() + 1;
-  DynamicJsonDocument nomes(JSON_OBJECT_SIZE(n) + 64 * n);
+  JsonDocument nomes;
   JsonObject obj = nomes.to<JsonObject>();
   for (const auto &par : tabelaRotas) {
     obj[String(par.second)] = par.first;
