@@ -6,6 +6,17 @@ ReceiveData::ReceiveData(SaveData *saveData, QObject *parent) : QObject(parent) 
 
     connect(serialPort, &QSerialPort::readyRead,
             this, &ReceiveData::read_data);
+
+    // Fecha por qualquer motivo (botão ou cabo solto): avisa uma vez só.
+    connect(serialPort, &QSerialPort::aboutToClose,
+            this, [this]() { emit conexaoMudou(false); });
+    connect(serialPort, &QSerialPort::errorOccurred, this,
+            [this](QSerialPort::SerialPortError e) {
+        if (e == QSerialPort::ResourceError && serialPort->isOpen()) {
+            qDebug() << "Porta serial sumiu (cabo solto?):" << serialPort->errorString();
+            serialPort->close();   // dispara aboutToClose
+        }
+    });
 }
 
 QStringList ReceiveData::list_ports() {
@@ -29,7 +40,6 @@ bool ReceiveData::conectar(QString nomePorta)
     if (serialPort->isOpen()) {
         serialPort->close();
         qDebug() << "Desconectando da porta";
-        emit conexaoMudou(false);
         return false;
     } else {
         serialPort->setPortName(nomePorta);
@@ -152,4 +162,4 @@ void ReceiveData::set_waited_command(QString commandType)
 {
     waitedCommand = commandType;
     qDebug() << "ReceiveData agora está aguardando um código para:" << waitedCommand;
-}
+}
