@@ -78,21 +78,31 @@ Item {
         }
     }
 
+    // Acrescenta a sala à lista se ainda não estiver nela.
+    function adicionarSala(nome) {
+        for (var i = 0; i < modeloLista.count; i++) {
+            if (modeloLista.get(i).name === nome) return
+        }
+        modeloLista.append({
+            "name": nome,
+            "status": "Desligado",
+            "targetTemp": "22",
+            "temAgendamento": false,
+            "agendamentos": "[]"
+        })
+    }
+
+    // Sala que apareceu na árvore da malha e ainda não está na lista.
+    Connections {
+        target: (typeof estadoMalha !== "undefined") ? estadoMalha : null
+        ignoreUnknownSignals: true
+        function onSalaApareceu(nome) { adicionarSala(nome) }
+    }
+
     Connections {
         target: receiveData
         ignoreUnknownSignals: true
-        function onNewDeviceDetected(idEsp) {
-            for (var i = 0; i < modeloLista.count; i++) {
-                if (modeloLista.get(i).name === idEsp) return;
-            }
-            modeloLista.append({
-                "name": idEsp,
-                "status": "Desligado",
-                "targetTemp": "22",
-                "temAgendamento": false,
-                "agendamentos": "[]"
-            })
-        }
+        function onNewDeviceDetected(idEsp) { adicionarSala(idEsp) }
 
         // Estado real informado pelo nó depois de executar um comando.
         function onStatusUpdated(idEsp, status, temp) {
@@ -546,6 +556,16 @@ Item {
             border.color: model.temAgendamento ? "#3b82f6" : "#e2e8f0"
             border.width: model.temAgendamento ? 2 : 1
 
+            // Posição da sala na malha: "sem_info" (sem topologia ou nós sem nome),
+            // "conectada" ou "desconectada". Só "desconectada" apaga o cartão.
+            property string estadoMalhaSala: {
+                if (typeof estadoMalha === "undefined" || !estadoMalha.temTopologia) return "sem_info"
+                if (estadoMalha.salasConectadas.indexOf(model.name) >= 0) return "conectada"
+                return estadoMalha.haNosSemNome ? "sem_info" : "desconectada"
+            }
+            readonly property bool desconectada: estadoMalhaSala === "desconectada"
+            opacity: desconectada ? 0.5 : 1.0
+
             // Cada clique em +/− só atualiza a tela; o IR é disparado uma vez,
             // com o valor final, 600 ms depois do último clique.
             Timer {
@@ -569,6 +589,14 @@ Item {
                         TextInput {
                             id: campoNome; text: model.name; font.pixelSize: 17; font.bold: true; color: "#1e293b"; Layout.fillWidth: true; selectByMouse: true
                             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.activeFocus ? "#3b82f6" : "transparent" }
+                        }
+                        Rectangle {
+                            visible: desconectada
+                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: textoSelo.implicitWidth + 16
+                            radius: 10
+                            color: "#ef4444"
+                            Text { id: textoSelo; anchors.centerIn: parent; text: "desconectado"; color: "white"; font.pixelSize: 11; font.bold: true }
                         }
                         Button {
                             text: "✔"; font.pixelSize: 12; Layout.preferredWidth: 32; Layout.preferredHeight: 32; visible: campoNome.text !== model.name && campoNome.text.trim() !== ""
@@ -602,6 +630,7 @@ Item {
                 }
                 Button {
                     Layout.preferredWidth: 50; Layout.preferredHeight: 50
+                    enabled: !desconectada
                     contentItem: Text { text: "⏻"; font.pixelSize: 22; color: model.status === "Ligado" ? "#ffffff" : "#64748b"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     background: Rectangle { radius: 25; color: model.status === "Ligado" ? "#22c55e" : "#f1f5f9"; border.color: model.status === "Ligado" ? "#16a34a" : "#cbd5e1"; border.width: 1 }
                     onClicked: { let novoStatus = (model.status === "Ligado") ? "Desligado" : "Ligado"; modeloLista.setProperty(index, "status", novoStatus); if (typeof sendData !== "undefined") sendData.send_command_status(model.name, novoStatus) }
@@ -612,6 +641,7 @@ Item {
                         anchors.fill: parent; spacing: 0
                         Button {
                             text: "−"; font.pixelSize: 18; Layout.preferredWidth: 35; Layout.fillHeight: true
+                            enabled: !desconectada
                             contentItem: Text { text: parent.text; font: parent.font; color: "#64748b"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                             background: Item {}
                             onClicked: { let tempAtual = parseInt(model.targetTemp); if (tempAtual > 16) { let novaTemp = tempAtual - 1; modeloLista.setProperty(index, "targetTemp", novaTemp.toString()); debounceTemp.restart() } }
@@ -624,6 +654,7 @@ Item {
                         }
                         Button {
                             text: "+"; font.pixelSize: 18; Layout.preferredWidth: 35; Layout.fillHeight: true
+                            enabled: !desconectada
                             contentItem: Text { text: parent.text; font: parent.font; color: "#64748b"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                             background: Item {}
                             onClicked: { let tempAtual = parseInt(model.targetTemp); if (tempAtual < 30) { let novaTemp = tempAtual + 1; modeloLista.setProperty(index, "targetTemp", novaTemp.toString()); debounceTemp.restart() } }
