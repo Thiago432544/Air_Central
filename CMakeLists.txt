@@ -23,8 +23,11 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         qml/Main.qml
         qml/TelaLista.qml
         qml/TelaCadastro.qml
+        qml/TelaTopologia.qml
     RESOURCES
             qml/icon.svg
+            qml/img/ponte.svg
+            qml/img/no_ar.svg
     SOURCES
         src/receivedata.h src/receivedata.cpp
         src/senddata.h src/senddata.cpp

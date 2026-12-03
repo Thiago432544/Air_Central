@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Nó: aparelho de ar-condicionado split (unidade interna) -->
+  <!-- Corpo -->
+  <rect x="4" y="12" width="56" height="26" rx="7" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <!-- Faixa superior (grade de entrada de ar) -->
+  <rect x="10" y="17" width="32" height="2" rx="1" fill="#cbd5e1"/>
+  <rect x="10" y="21" width="32" height="2" rx="1" fill="#cbd5e1"/>
+  <!-- Display / LED -->
+  <rect x="46" y="16" width="9" height="6" rx="2" fill="#e2e8f0"/>
+  <circle cx="50.5" cy="19" r="1.8" fill="#22c55e"/>
+  <!-- Saída de ar (aleta) -->
+  <rect x="9" y="30" width="46" height="4" rx="2" fill="#475569"/>
+  <!-- Ar frio saindo -->
+  <path d="M 20 42 Q 15 48 20 54" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 32 42 Q 27 48 32 54" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 44 42 Q 39 48 44 54" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+</svg>

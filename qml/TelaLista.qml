@@ -489,6 +489,16 @@ Item {
                             onClicked: { if (typeof stackView !== "undefined") stackView.push("TelaCadastro.qml") }
                         }
 
+                        // Botão Topologia da malha
+                        Button {
+                            text: "🌐 Topologia"
+                            Layout.preferredWidth: 130; Layout.preferredHeight: 42
+                            font.pixelSize: 13; font.bold: true
+                            contentItem: Text { text: parent.text; font: parent.font; color: "#334155"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            background: Rectangle { color: parent.pressed ? "#e2e8f0" : "#ffffff"; border.color: "#cbd5e1"; radius: 10 }
+                            onClicked: { if (typeof stackView !== "undefined") stackView.push("TelaTopologia.qml") }
+                        }
+
                         Item { Layout.fillWidth: true } // Espaçador que empurra a conexão pra direita
 
                         // ComboBox de Portas
