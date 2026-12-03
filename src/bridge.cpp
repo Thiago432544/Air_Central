@@ -14,11 +14,26 @@ std::map<String, uint32_t> tabelaRotas;
 // =======================================================================
 // MESH -> QT (Via Cabo)
 // =======================================================================
+// Aprende (ou atualiza) a rota de uma sala: nome da sala -> nodeId.
+void aprenderRota(const String &id, uint32_t from) {
+  if (id.length() == 0 || id == "null") return;
+
+  // Placa que mudou de nome: apaga entradas antigas com o mesmo nodeId.
+  for (auto it = tabelaRotas.begin(); it != tabelaRotas.end();) {
+    if (it->second == from) {
+      it = tabelaRotas.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  tabelaRotas[id] = from;
+}
+
 void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
   // Tudo o que vem da malha continua indo para a central, sem filtro.
   Serial.println(msg);
 
-  // TODO(tarefa 1): aprender o endereço (nodeId) de cada sala.
   StaticJsonDocument<256> filtro;
   filtro["command"] = true;
   filtro["id"] = true;
@@ -28,20 +43,11 @@ void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
       deserializeJson(doc, msg, DeserializationOption::Filter(filtro));
   if (erro) return;
 
+  // Estas mensagens carregam o nome da sala no campo "id".
   String comando = doc["command"].as<String>();
-  if (comando == "Resposta_ID") {
-    String id = doc["id"].as<String>();
-
-    // Placa que mudou de nome: apaga entradas antigas com o mesmo nodeId.
-    for (auto it = tabelaRotas.begin(); it != tabelaRotas.end();) {
-      if (it->second == from) {
-        it = tabelaRotas.erase(it);
-      } else {
-        ++it;
-      }
-    }
-
-    tabelaRotas[id] = from;
+  if (comando == "Resposta_ID" || comando == "status_update" ||
+      comando == "Need_Time") {
+    aprenderRota(doc["id"].as<String>(), from);
   }
 }
 
@@ -68,9 +74,11 @@ void encaminharParaMalha(const String &mensagem, const String &destino) {
 // =======================================================================
 // Topologia da malha (usada pela tarefa 3)
 // =======================================================================
-// Imprime numa linha só: {"command":"Topologia","t":<millis>,"nos":N,"arvore":{...}}
-// "nos" = quantos nós a ponte enxerga (sem contar ela mesma) e "arvore" = a
-// árvore de conexões que a própria painlessMesh monta.
+// Imprime numa linha só:
+// {"command":"Topologia","t":<millis>,"nos":N,"arvore":{...},"nomes":{"<nodeId>":"<sala>"}}
+// "nos" = quantos nós a ponte enxerga (sem contar ela mesma), "arvore" = a
+// árvore de conexões que a própria painlessMesh monta e "nomes" = nodeId -> sala
+// de tudo o que a tabela de rotas já aprendeu ({} se nada).
 void imprimirTopologia() {
   Serial.print("{\"command\":\"Topologia\",\"t\":");
   Serial.print(millis());
@@ -78,6 +86,15 @@ void imprimirTopologia() {
   Serial.print(mesh.getNodeList().size());
   Serial.print(",\"arvore\":");
   Serial.print(mesh.subConnectionJson());
+
+  size_t n = tabelaRotas.size() + 1;
+  DynamicJsonDocument nomes(JSON_OBJECT_SIZE(n) + 64 * n);
+  JsonObject obj = nomes.to<JsonObject>();
+  for (const auto &par : tabelaRotas) {
+    obj[String(par.second)] = par.first;
+  }
+  Serial.print(",\"nomes\":");
+  serializeJson(nomes, Serial);
   Serial.println("}");
 }
 

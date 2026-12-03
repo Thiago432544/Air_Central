@@ -42,11 +42,13 @@ conhece, e mensagens sem `seq` continuam funcionando (só não têm confirmaçã
 | `Ping` | central → nó | `{"command":"Ping","id":"LAB-01","seq":7}` |
 | `Pong` | nó → central | `{"command":"Pong","de":"LAB-01","seq":7}` |
 | `Topologia` | central → ponte | `{"command":"Topologia"}` |
-| `Topologia` | ponte → central | `{"command":"Topologia","t":123456,"nos":5,"arvore":{...}}` |
+| `Topologia` | ponte → central | `{"command":"Topologia","t":123456,"nos":5,"arvore":{...},"nomes":{"440463933":"CI102"}}` |
 
 Na resposta da `Topologia`, `t` é o `millis()` da ponte, `nos` é quantos nós
 ela enxerga na malha (sem contar ela mesma) e `arvore` é o
-`mesh.subConnectionJson()` da painlessMesh.
+`mesh.subConnectionJson()` da painlessMesh. `nomes` leva nodeId (em texto
+decimal) -> nome da sala de tudo o que a ponte já aprendeu (`{}` se nada); ela
+aprende o nome pelo `Resposta_ID`, `status_update` e `Need_Time` de cada nó.
 
 ## Eventos da ponte
 
