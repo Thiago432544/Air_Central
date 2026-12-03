@@ -27,6 +27,9 @@ Item {
     readonly property int segundosDesdeAtualizacao:
         Math.max(0, Math.floor((agoraMs - ultimaAtualizacaoMs) / 1000))
 
+    // A ponte para de responder: mais de 6 s sem topologia (2 consultas perdidas).
+    readonly property bool semResposta: segundosDesdeAtualizacao > 6
+
     // Tamanho (largura) do cartão de cada nó; o layout reduz quando há muitos.
     property real tamNo: 130
 
@@ -253,9 +256,9 @@ Item {
         linhas.requestPaint()
     }
 
-    // Histórico: insere só os eventos novos no topo (mais novo primeiro),
+    // Histórico (casado por "seq", crescente): insere só os eventos novos no topo (mais novo primeiro),
     // para a lista não ser refeita a cada topologia.
-    function chaveEvento(e) { return e.hora + "|" + e.tipo + "|" + e.texto }
+    function chaveEvento(e) { return String(e.seq) }
 
     function sincronizarHistorico() {
         var h = (estado && estado.historico) ? estado.historico : []
@@ -278,13 +281,13 @@ Item {
             modeloHistorico.clear()
             for (var a = 0; a < h.length; ++a) {
                 e = h[a]
-                modeloHistorico.append({ hora: String(e.hora), texto: String(e.texto), tipo: String(e.tipo) })
+                modeloHistorico.append({ seq: Number(e.seq), hora: String(e.hora), texto: String(e.texto), tipo: String(e.tipo) })
             }
             return
         }
         for (var b = k - 1; b >= 0; --b) {
             e = h[b]
-            modeloHistorico.insert(0, { hora: String(e.hora), texto: String(e.texto), tipo: String(e.tipo) })
+            modeloHistorico.insert(0, { seq: Number(e.seq), hora: String(e.hora), texto: String(e.texto), tipo: String(e.tipo) })
         }
         while (modeloHistorico.count > h.length)
             modeloHistorico.remove(modeloHistorico.count - 1)
@@ -363,22 +366,22 @@ Item {
             Layout.preferredHeight: 30
             Layout.preferredWidth: textoAoVivo.implicitWidth + 34
             radius: 15
-            color: "#dcfce7"
-            border.color: "#86efac"
+            color: root.semResposta ? "#f1f5f9" : "#dcfce7"
+            border.color: root.semResposta ? "#cbd5e1" : "#86efac"
 
             Rectangle {
                 width: 9; height: 9; radius: 4.5
-                color: "#22c55e"
+                color: root.semResposta ? "#94a3b8" : "#22c55e"
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 11
             }
             Text {
                 id: textoAoVivo
-                text: "ao vivo"
+                text: root.semResposta ? "sem resposta" : "ao vivo"
                 font.pixelSize: 12
                 font.bold: true
-                color: "#15803d"
+                color: root.semResposta ? "#64748b" : "#15803d"
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 25

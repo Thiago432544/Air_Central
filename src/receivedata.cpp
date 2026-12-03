@@ -9,7 +9,7 @@ ReceiveData::ReceiveData(SaveData *saveData, QObject *parent) : QObject(parent) 
 
     // Fecha por qualquer motivo (botão ou cabo solto): avisa uma vez só.
     connect(serialPort, &QSerialPort::aboutToClose,
-            this, [this]() { emit conexaoMudou(false); });
+            this, [this]() { buffer.clear(); emit conexaoMudou(false); });
     connect(serialPort, &QSerialPort::errorOccurred, this,
             [this](QSerialPort::SerialPortError e) {
         if (e == QSerialPort::ResourceError && serialPort->isOpen()) {

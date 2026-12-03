@@ -56,6 +56,10 @@ int main(int argc, char *argv[]) {
             estadoMalha.limpar();
         }
     });
+    // Sala nova aprendida (nome chegou): confirma já a posição dela na malha,
+    // para os cartões não piscarem como "desconectada" até a próxima consulta.
+    QObject::connect(&receiveData, &ReceiveData::newDeviceDetected, &sendData,
+                     [&sendData](const QString &) { sendData.request_topologia(); });
     QObject::connect(&estadoMalha, &EstadoMalha::precisaDeIds, &sendData,
                      [&sendData, porta]() {
         if (porta->isOpen())
@@ -69,8 +73,15 @@ int main(int argc, char *argv[]) {
 
     QTimer timerTick;
     timerTick.setInterval(1000);
-    QObject::connect(&timerTick, &QTimer::timeout, &estadoMalha, [&estadoMalha]() {
-        estadoMalha.tick(QDateTime::currentMSecsSinceEpoch());
+    QObject::connect(&timerTick, &QTimer::timeout, &estadoMalha, [&estadoMalha, porta]() {
+        const qint64 agora = QDateTime::currentMSecsSinceEpoch();
+        estadoMalha.tick(agora);
+        // Ponte muda (3 consultas sem resposta): some com a malha até a próxima resposta.
+        if (porta->isOpen() && estadoMalha.temTopologia()
+            && agora - estadoMalha.ultimaAtualizacaoMs() > 10000) {
+            qDebug() << "Ponte sem resposta há 10 s: limpando a malha";
+            estadoMalha.limpar();
+        }
     });
     timerTick.start();
 

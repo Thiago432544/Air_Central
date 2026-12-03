@@ -318,6 +318,29 @@ private slots:
         m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"foo":1},{"nodeId":"x"}]}})"), 0);
         QCOMPARE(campo(m, "nodeId"), (QStringList{"1", "20"}));
     }
+
+    void historicoTemSeqCrescente()
+    {
+        EstadoMalha m;
+        const QJsonObject com = topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"nomes":{"20":"A"}})");
+        const QJsonObject sem = topo(R"({"arvore":{"nodeId":1}})");
+        m.receberTopologia(com, 0);
+        m.receberTopologia(sem, 1000);
+        m.receberTopologia(com, 2000);
+        const QVariantList h = m.historico(); // mais novo primeiro
+        QCOMPARE(h.size(), 2);
+        QVERIFY(h.at(0).toMap().contains("seq"));
+        QVERIFY(h.at(0).toMap().value("seq").toLongLong() > h.at(1).toMap().value("seq").toLongLong());
+    }
+
+    void idDuplicadoContaUmaVez()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30,"subs":[{"nodeId":20}]}]},"nomes":{"20":"A","30":"B"}})"), 0);
+        QCOMPARE(m.totalConectados(), 2);
+        QCOMPARE(campo(m, "nodeId"), (QStringList{"1", "20", "30"}));
+        QCOMPARE(campo(m, "pai"), (QStringList{"", "1", "1"}));
+    }
 };
 
 QTEST_GUILESS_MAIN(TstEstadoMalha)

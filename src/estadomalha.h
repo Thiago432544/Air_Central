@@ -76,6 +76,7 @@ private:
     // Quedas lembradas (inclui fantasmas já expirados) para medir o retorno.
     QHash<QString, Queda> m_quedas;
     QVariantList m_historico; // mais novo primeiro
+    qint64 m_seq = 0;         // contador crescente dos itens do histórico
 
     QHash<QString, QString> m_nomes; // nodeId -> nome da sala (sobrevive a limpar)
     bool m_temTopologia = false;

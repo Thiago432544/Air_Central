@@ -536,12 +536,17 @@ Item {
                             onClicked: {
                                 var porta = comboPorta.currentText.trim()
                                 if (porta === "" || typeof receiveData === "undefined") return
-                                if (receiveData.conectar(porta)) {
-                                    btnConectar.text = "🛜 Desconectar"
-                                    textoDoBotao.color = "#ef4444"
-                                } else {
-                                    btnConectar.text = "🛜 Conectar"
-                                    textoDoBotao.color = "#334155"
+                                receiveData.conectar(porta)   // o rótulo é atualizado por conexaoMudou
+                            }
+
+                            // O rótulo segue o estado real da porta (botão, cabo solto ou falha ao abrir).
+                            Connections {
+                                target: (typeof receiveData !== "undefined") ? receiveData : null
+                                function onConexaoMudou(aberta) {
+                                    btnConectar.text = aberta ? "🛜 Desconectar" : "🛜 Conectar"
+                                    textoDoBotao.color = aberta ? "#ef4444" : "#334155"
+                                    if (!aberta)
+                                        comboPorta.model = receiveData.list_ports()
                                 }
                             }
                         }
@@ -572,7 +577,7 @@ Item {
                 id: debounceTemp
                 interval: 600
                 repeat: false
-                onTriggered: { if (typeof sendData !== "undefined") sendData.send_command_temp(model.name, model.targetTemp) }
+                onTriggered: { if (!desconectada && typeof sendData !== "undefined") sendData.send_command_temp(model.name, model.targetTemp) }
             }
             Rectangle { anchors.fill: parent; anchors.margins: -1; color: "transparent"; border.color: "#08000000"; radius: 13; z: -1 }
             RowLayout {

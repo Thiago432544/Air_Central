@@ -1,6 +1,7 @@
 #include "estadomalha.h"
 
 #include <QDateTime>
+#include <QSet>
 #include <QJsonArray>
 #include <QVariantMap>
 #include <algorithm>
@@ -14,11 +15,14 @@ struct Filho {
 
 // Percorre a árvore em pré-ordem, filhos ordenados por nodeId numérico.
 template <typename Fn>
-void percorrer(const QJsonObject &no, const QString &pai, int nivel, Fn &&visita)
+void percorrer(const QJsonObject &no, const QString &pai, int nivel, QSet<quint64> &vistos, Fn &&visita)
 {
     const quint64 idNum = no.value("nodeId").toVariant().toULongLong();
     if (idNum == 0)
         return; // nodeId ausente ou não numérico: ignora o nó e sua subárvore
+    if (vistos.contains(idNum))
+        return; // nodeId repetido (malha reorganizando): fica a primeira ocorrência
+    vistos.insert(idNum);
     const QString id = QString::number(idNum);
     visita(id, pai, nivel);
 
@@ -31,7 +35,7 @@ void percorrer(const QJsonObject &no, const QString &pai, int nivel, Fn &&visita
     std::sort(filhos.begin(), filhos.end(),
               [](const Filho &a, const Filho &b) { return a.id < b.id; });
     for (const Filho &f : filhos)
-        percorrer(f.obj, id, nivel + 1, visita);
+        percorrer(f.obj, id, nivel + 1, vistos, visita);
 }
 
 } // namespace
@@ -49,6 +53,7 @@ void EstadoMalha::registrar(qint64 agoraMs, const QString &texto, const QString 
     item["hora"] = QDateTime::fromMSecsSinceEpoch(agoraMs).toString("HH:mm:ss");
     item["texto"] = texto;
     item["tipo"] = tipo;
+    item["seq"] = ++m_seq;
     m_historico.prepend(item);
     while (m_historico.size() > kMaxHistorico)
         m_historico.removeLast();
@@ -129,7 +134,8 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
         return;
 
     QList<No> novos;
-    percorrer(arv.toObject(), QString(), 0,
+    QSet<quint64> vistos;
+    percorrer(arv.toObject(), QString(), 0, vistos,
               [&novos](const QString &id, const QString &pai, int nivel) {
                   novos.append({id, pai, nivel});
               });
