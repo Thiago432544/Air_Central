@@ -22,8 +22,9 @@ ApplicationWindow {
     // 0 Salas, 1 Topologia, 2 Automações, 3 Códigos IR.
     property int pagina: 0
 
-    // Atalho ⏱ de uma sala. (O filtro pela sala chega com a página Automações.)
+    // Atalho ⏱ de uma sala: abre a página Automações filtrada por ela.
     function abrirAutomacoes(sala) {
+        paginaAutomacoes.salaFiltro = sala
         pagina = 2
     }
 
@@ -60,18 +61,9 @@ ApplicationWindow {
 
             TelaTopologia {}
 
-            // Página Automações: chega no próximo passo.
-            Item {
-                Text {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.margins: 24
-                    text: "Automações"
-                    color: Tema.texto
-                    font.family: Tema.fonte
-                    font.pixelSize: Tema.fonteTitulo
-                    font.weight: Font.Bold
-                }
+            PaginaAutomacoes {
+                id: paginaAutomacoes
+                estado: estadoSalas
             }
 
             // Os códigos IR são por sala: a tela recebe as salas da lista.

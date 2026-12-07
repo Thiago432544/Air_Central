@@ -27,6 +27,7 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         qml/EstadoSalas.qml
         qml/BarraLateral.qml
         qml/PaginaSalas.qml
+        qml/PaginaAutomacoes.qml
         qml/CartaoSala.qml
         qml/TelaCadastro.qml
         qml/TelaTopologia.qml
