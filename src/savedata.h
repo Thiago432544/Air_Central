@@ -38,6 +38,9 @@ public:
 
     Q_INVOKABLE QString obter_regras(QString idEsp);
 
+    // Todas as regras de todas as salas: {"<sala>": [{dia,hora,acao,temp}, ...]}; "{}" se não houver.
+    Q_INVOKABLE QString obter_todas_regras();
+
 signals:
     void codes_size_changed();
     void agendamentos_atualizados();

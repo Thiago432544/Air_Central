@@ -17,6 +17,8 @@ int main(int argc, char *argv[]) {
 #endif
     QGuiApplication app(argc, argv);
     app.setWindowIcon(QIcon(":/qt/qml/Central_Ar_Condicionado/qml/icon.svg"));
+    app.setOrganizationName("AirCentral");
+    app.setApplicationName("Central");
     QQuickStyle::setStyle("Basic");
 
     // 1. Instanciamos apenas as classes que conversam com a Interface

@@ -73,6 +73,10 @@ add_test(NAME tst_pacotessinc COMMAND tst_pacotessinc)
 qt_add_executable(tst_codigosir tests/tst_codigosir.cpp src/codigosir.cpp)
 target_link_libraries(tst_codigosir PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_codigosir COMMAND tst_codigosir)
+qt_add_executable(tst_savedata tests/tst_savedata.cpp src/savedata.cpp src/codigosir.cpp)
+target_include_directories(tst_savedata PRIVATE src)
+target_link_libraries(tst_savedata PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tst_savedata COMMAND tst_savedata)
 
 # 6. Instalação
 include(GNUInstallDirs)

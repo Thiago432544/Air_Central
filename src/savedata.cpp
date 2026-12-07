@@ -176,6 +176,11 @@ QString SaveData::obter_regras(QString idEsp)
     return "[]";
 }
 
+QString SaveData::obter_todas_regras()
+{
+    return QString::fromUtf8(QJsonDocument(ler_arquivo()).toJson(QJsonDocument::Compact));
+}
+
 void SaveData::importar_saci(const QString &centroId, int tempPadrao)
 {
     qDebug() << "Disparando automação do script Python saci_ci.py...";
