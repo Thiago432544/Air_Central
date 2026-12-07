@@ -729,10 +729,13 @@ Item {
             onClicked: {
                 console.log("Iniciando envio dos horários programados...")
                 if (typeof sendData !== "undefined") {
-                    // Os códigos IR vão para as salas com placa na malha (ou, sem
-                    // topologia, para todas as da lista), tenham agendamento ou não.
+                    // Os códigos IR vão para as salas com placa na malha, tenham
+                    // agendamento ou não. Se a malha ainda não diz o nome de todos
+                    // os nós (sem topologia, ou ponte antiga sem "nomes"), vão para
+                    // todas as salas da lista.
                     let salas = []
-                    if (typeof estadoMalha !== "undefined" && estadoMalha.temTopologia) {
+                    if (typeof estadoMalha !== "undefined" && estadoMalha.temTopologia
+                            && !estadoMalha.haNosSemNome) {
                         salas = estadoMalha.salasConectadas
                     } else {
                         for (let i = 0; i < modeloLista.count; i++) salas.push(modeloLista.get(i).name)
