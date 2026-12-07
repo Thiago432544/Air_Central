@@ -10,6 +10,9 @@ find_package(Qt6${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Qml Quick Quick
 
 qt_standard_project_setup(REQUIRES 6.5)
 
+# Tema é um singleton (pragma Singleton): precisa ser marcado antes do qt_add_qml_module.
+set_source_files_properties(qml/Tema.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 # 1. Apontar o executável para a pasta src/
 qt_add_executable(appCentral_Ar_Condicionado
     src/main.cpp
@@ -25,6 +28,13 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         qml/TelaCadastro.qml
         qml/TelaTopologia.qml
         qml/logica.js
+        qml/Tema.qml
+        qml/Cartao.qml
+        qml/Botao.qml
+        qml/Selo.qml
+        qml/Indicador.qml
+        qml/ItemMenu.qml
+        qml/Seletor.qml
     RESOURCES
             qml/icon.svg
             qml/img/ponte.svg
