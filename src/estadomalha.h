@@ -82,6 +82,8 @@ private:
     // nodeId -> RSSI (dBm, -100..-1) do enlace do nó com o pai, do mapa "rssi"
     // da última Topologia (trocado inteiro a cada uma; vazio em ponte antiga).
     QHash<QString, int> m_rssi;
+    // nodeId -> SNR (dB, arredondado) do mesmo enlace, do mapa "snr" (só ESP32 manda).
+    QHash<QString, int> m_snr;
     bool m_temTopologia = false;
     qint64 m_ultimaAtualizacaoMs = 0;
     bool m_jaPediuIds = false;

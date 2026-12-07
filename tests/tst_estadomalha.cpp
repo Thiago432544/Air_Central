@@ -477,6 +477,58 @@ private slots:
         m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]}})"), 1000);
         QCOMPARE(rssiDe(m, "20"), QString("sem"));
     }
+
+    // ---- SNR (mapa "snr", só nós ESP32 mandam; dB, pode ser fracionário) ----
+
+private:
+    static QString snrDe(EstadoMalha &m, const QString &id)
+    {
+        const QVariantMap n = achaNo(m, id);
+        if (n.isEmpty())
+            return QStringLiteral("ausente");
+        if (!n.contains("temSnr") || !n.contains("snr"))
+            return QStringLiteral("sem campos");
+        if (!n.value("temSnr").toBool())
+            return n.value("snr").toInt() == 0 ? QStringLiteral("sem") : QStringLiteral("inconsistente");
+        return QString::number(n.value("snr").toInt());
+    }
+
+private slots:
+    void snrDoMapaArredondado()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30},{"nodeId":40}]},)"
+                                R"("rssi":{"20":-61,"30":-70},"snr":{"20":24.4,"40":31.6,"999":20}})"), 0);
+        QCOMPARE(snrDe(m, "20"), QString("24"));
+        QCOMPARE(snrDe(m, "30"), QString("sem"));   // ESP8266: só RSSI
+        QCOMPARE(snrDe(m, "40"), QString("32"));    // SNR sem RSSI também vale
+        QCOMPARE(snrDe(m, "1"), QString("sem"));
+        QCOMPARE(m.nos().size(), 4);                // nodeId desconhecido ignorado
+        QCOMPARE(rssiDe(m, "40"), QString("sem"));
+    }
+
+    void semMapaSnrFicaSemValor()
+    {
+        EstadoMalha m;
+        const QString arv = R"("arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30}]})";
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"20":-61}})"), 0);
+        QCOMPARE(snrDe(m, "20"), QString("sem"));
+        QCOMPARE(rssiDe(m, "20"), QString("-61"));
+        m.receberTopologia(topo("{" + arv + R"(,"snr":{"20":18,"30":"x"}})"), 3000);
+        QCOMPARE(snrDe(m, "20"), QString("18"));
+        QCOMPARE(snrDe(m, "30"), QString("sem"));
+        m.receberTopologia(topo("{" + arv + "}"), 6000); // sumiu: volta a sem valor
+        QCOMPARE(snrDe(m, "20"), QString("sem"));
+    }
+
+    void fantasmaNaoMostraSnr()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"snr":{"20":25}})"), 0);
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1},"snr":{"20":25}})"), 1000);
+        QVERIFY(!achaNo(m, "20").value("conectado").toBool());
+        QCOMPARE(snrDe(m, "20"), QString("sem"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TstEstadoMalha)

@@ -38,6 +38,28 @@ void percorrer(const QJsonObject &no, const QString &pai, int nivel, QSet<quint6
         percorrer(f.obj, id, nivel + 1, vistos, visita);
 }
 
+// Mapa {"<nodeId decimal>": número} da Topologia ("rssi", "snr") -> nodeId ->
+// valor arredondado. Ignora chave que não é nodeId, valor que não é número e
+// valor (já arredondado) fora de mínimo..máximo. Sem o mapa: vazio.
+QHash<QString, int> lerMapaPorNo(const QJsonValue &mapa, int minimo, int maximo)
+{
+    QHash<QString, int> r;
+    const QJsonObject o = mapa.toObject();
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        const quint64 idNum = it.key().toULongLong();
+        if (idNum == 0 || !it.value().isDouble())
+            continue;
+        const double v = it.value().toDouble();
+        if (v < minimo - 1.0 || v > maximo + 1.0)
+            continue; // longe da faixa (e não estoura o qRound)
+        const int arredondado = qRound(v);
+        if (arredondado < minimo || arredondado > maximo)
+            continue;
+        r.insert(QString::number(idNum), arredondado);
+    }
+    return r;
+}
+
 } // namespace
 
 EstadoMalha::EstadoMalha(QObject *parent) : QObject(parent) {}
@@ -104,6 +126,11 @@ QVariantList EstadoMalha::nos() const
         const bool temRssi = itens.at(i).conectado && !ponte && r != m_rssi.constEnd();
         m["temRssi"] = temRssi;
         m["rssi"] = temRssi ? *r : 0;
+        // SNR do mesmo enlace (só ESP32 manda), com as mesmas regras.
+        const auto s = m_snr.constFind(n.id);
+        const bool temSnr = itens.at(i).conectado && !ponte && s != m_snr.constEnd();
+        m["temSnr"] = temSnr;
+        m["snr"] = temSnr ? *s : 0;
         lista.append(m);
     }
     return lista;
@@ -166,19 +193,10 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
             m_nomes.insert(it.key(), nome);
     }
 
-    // RSSI de cada enlace (formato v1.1; ponte antiga não manda: fica tudo sem
-    // valor). Chave = nodeId decimal; valor fora de -100..-1 é descartado.
-    m_rssi.clear();
-    const QJsonObject rssi = obj.value("rssi").toObject();
-    for (auto it = rssi.begin(); it != rssi.end(); ++it) {
-        const quint64 idNum = it.key().toULongLong();
-        if (idNum == 0 || !it.value().isDouble())
-            continue;
-        const double v = it.value().toDouble();
-        if (v <= -100.5 || v >= -0.5)
-            continue;
-        m_rssi.insert(QString::number(idNum), qRound(v));
-    }
+    // RSSI (dBm) e SNR (dB, só ESP32) de cada enlace (formato v1.1; ponte
+    // antiga não manda: fica tudo sem valor). Trocados inteiros a cada Topologia.
+    m_rssi = lerMapaPorNo(obj.value("rssi"), -100, -1);
+    m_snr = lerMapaPorNo(obj.value("snr"), -50, 100);
 
     m_nos = novos;
     m_temTopologia = true;
@@ -283,6 +301,7 @@ void EstadoMalha::limpar()
     m_fantasmas.clear();
     m_quedas.clear();
     m_rssi.clear();
+    m_snr.clear();
     m_temTopologia = false;
     emit mudou();
 }
