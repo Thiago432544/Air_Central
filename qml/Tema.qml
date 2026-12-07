@@ -22,6 +22,7 @@ QtObject {
     readonly property color superficie:         escuro ? "#111a2e" : "#ffffff"
     readonly property color superficieAlt:      escuro ? "#1c2740" : "#f1f5f9"
     readonly property color borda:              escuro ? "#1e2a44" : "#e2e8f0"
+    readonly property color bordaForte:         escuro ? "#334155" : "#cbd5e1"   // borda de peças sobre superficieAlt (nós da topologia)
     readonly property color texto:              escuro ? "#e2e8f0" : "#0f172a"
     // No claro, um pouco mais escuro que o #64748b da proposta A: lê melhor no projetor.
     readonly property color textoSuave:         escuro ? "#94a3b8" : "#475569"

@@ -59,16 +59,16 @@ ApplicationWindow {
                 }
             }
 
-            TelaTopologia {}
+            PaginaTopologia {}
 
             PaginaAutomacoes {
                 id: paginaAutomacoes
                 estado: estadoSalas
             }
 
-            // Os códigos IR são por sala: a tela recebe as salas da lista.
-            TelaCadastro {
-                salas: estadoSalas.nomesDaLista
+            // Os códigos IR são por sala: a página lê as salas da lista no estado comum.
+            PaginaCodigos {
+                estado: estadoSalas
             }
         }
     }
