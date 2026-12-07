@@ -5,7 +5,7 @@ project(Central_Ar_Condicionado VERSION 0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Quick SerialPort Test)
+find_package(Qt6 REQUIRED COMPONENTS Quick SerialPort Test QuickTest)
 find_package(Qt6${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 
 qt_standard_project_setup(REQUIRES 6.5)
@@ -24,6 +24,7 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         qml/TelaLista.qml
         qml/TelaCadastro.qml
         qml/TelaTopologia.qml
+        qml/logica.js
     RESOURCES
             qml/icon.svg
             qml/img/ponte.svg
@@ -77,6 +78,11 @@ qt_add_executable(tst_savedata tests/tst_savedata.cpp src/savedata.cpp src/codig
 target_include_directories(tst_savedata PRIVATE src)
 target_link_libraries(tst_savedata PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_savedata COMMAND tst_savedata)
+
+qt_add_executable(tst_qml tests/tst_qml.cpp)
+target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
+target_link_libraries(tst_qml PRIVATE Qt6::QuickTest Qt6::Qml)
+add_test(NAME tst_qml COMMAND tst_qml)
 
 # 6. Instalação
 include(GNUInstallDirs)
