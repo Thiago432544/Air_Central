@@ -251,9 +251,12 @@ void setup() {
   delay(1000);
   
   mesh.setDebugMsgTypes(0);
-  mesh.init(MESH_PREFIX, MESH_PASSWORD, MESH_PORT);
+  // Só AP (WIFI_AP): a ponte nunca entra como estação no AP de um nó. Com
+  // WIFI_AP_STA, quando ela ficava sem estação a painlessMesh a ligava no AP de
+  // um vizinho, e esse vizinho ficava sem enlace de estação (sem WiFi.RSSI()).
+  mesh.init(MESH_PREFIX, MESH_PASSWORD, MESH_PORT, WIFI_AP);
   // A ponte é a raiz da árvore: os nós se ligam "subindo" em direção a ela, e o
-  // enlace de estação de cada nó (o do WiFi.RSSI()) passa a ser o enlace com o pai.
+  // enlace de estação de cada nó (o do WiFi.RSSI()) é sempre o enlace com o pai.
   mesh.setRoot(true);
   mesh.setContainsRoot(true);
   mesh.onReceive(&mensagemRecebidaDaMesh);

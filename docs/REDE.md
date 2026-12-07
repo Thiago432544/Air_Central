@@ -60,6 +60,12 @@ enlace menos o piso de ruído que o rádio informa nos beacons (modo promíscuo
 filtrado para quadros de gerência). A ESP8266 não informa o ruído, então não
 manda `snr`.
 
+Para isso valer em toda a árvore, a ponte é a raiz (`setRoot`) e sobe **só como
+AP** (`WIFI_AP`): ela nunca entra como estação no AP de um nó. Antes, com
+`WIFI_AP_STA`, a ponte sem estação se ligava no AP de um vizinho, e esse vizinho
+ficava sem enlace de estação e sem RSSI. Na ESP8266 a ponte aceita até 4 nós
+ligados direto nela (`MAX_CONN`); os outros se ligam através deles.
+
 - A cada 10 s o nó manda `Link_Metrics` por `sendSingle` para a ponte (o nodeId
   da ponte é quem repassou a última mensagem da central). O campo `rssi` (e
   `snr`) também vai no `status_update` e no `Pong`.
