@@ -41,6 +41,12 @@ QtObject {
     readonly property color infoSuave:          escuro ? "#083344" : "#cffafe"
     readonly property color infoForte:          escuro ? "#67e8f9" : "#155e75"   // texto sobre infoSuave
 
+    // Faixas do RSSI na topologia (linha pai → filho, bolinha no cartão e legenda).
+    readonly property color sinalExcelente:     escuro ? "#22c55e" : "#15803d"
+    readonly property color sinalBom:           escuro ? "#a3e635" : "#65a30d"
+    readonly property color sinalFraco:         escuro ? "#f59e0b" : "#d97706"
+    readonly property color sinalLimite:        escuro ? "#ef4444" : "#dc2626"
+
     readonly property color barraLateral:       escuro ? "#070c17" : "#0f172a"
     readonly property color barraLateralTexto:  escuro ? "#94a3b8" : "#cbd5e1"
     readonly property color barraLateralAtiva:  escuro ? "#111a2e" : "#1e293b"

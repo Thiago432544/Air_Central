@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Central_Ar_Condicionado   // para enxergar o singleton Tema (os .qml estão na subpasta qml/)
+import "logica.js" as Logica
 
 // Página "Topologia": desenha ao vivo a árvore da malha painlessMesh que a ponte
 // devolve (estadoMalha.nos), com a ponte no topo, e o histórico embaixo.
@@ -42,6 +43,23 @@ Item {
     // Margem acima da primeira linha, para o selo "desconectado" caber.
     readonly property real topoArvore: 16
 
+    // Algum nó tem RSSI (ponte com firmware v1.1): os cartões ganham a linha
+    // "−61 dBm" e aparece a legenda das faixas. Sem nenhum, fica tudo como antes.
+    property bool temRssiNaMalha: false
+    // Algum nó (ESP32) mandou SNR: os cartões ganham a linha "SNR 24 dB",
+    // pequena, sem cor e sem legenda.
+    property bool temSnrNaMalha: false
+
+    // Cor de cada faixa do RSSI (Logica.faixaRssi); "" (sem valor) usa a cor
+    // de hoje das linhas conectadas.
+    function corFaixa(faixa) {
+        if (faixa === "excelente") return Tema.sinalExcelente
+        if (faixa === "bom") return Tema.sinalBom
+        if (faixa === "fraco") return Tema.sinalFraco
+        if (faixa === "limite") return Tema.sinalLimite
+        return Tema.destaque
+    }
+
     Timer {
         interval: 1000
         repeat: true
@@ -66,14 +84,21 @@ Item {
     // Medidas do cartão em função da largura "tam" (usadas pelo layout e pelo
     // delegate, para o conteúdo sempre caber no cartão). Cartão estreito
     // (árvore muito larga/funda ou janela pequena) esconde o nodeId.
-    function tamIcone(tam) { return Math.round(tam * 0.48) }
+    // Com as linhas de sinal o ícone encolhe um pouco, para sobrar altura ao texto.
+    function tamIcone(tam) { return Math.round(tam * ((temRssiNaMalha || temSnrNaMalha) ? 0.4 : 0.48)) }
     function fonteNome(tam) { return Math.max(10, Math.round(tam * 0.12)) }
     function fonteId(tam) { return Math.max(9, Math.round(tam * 0.085)) }
     function mostraId(tam) { return tam >= 80 }
+    // O "−61 dBm" nunca fica menor que o nodeId.
+    function fonteRssi(tam) { return Math.max(10, Math.round(tam * 0.1)) }
     function espacoCartao(tam) { return Math.round(tam * 0.02) }
     function alturaCartao(tam) {
         var h = tamIcone(tam) + Math.ceil(fonteNome(tam) * 1.4)
                 + 2 * Math.max(6, Math.round(tam * 0.07))
+        if (temRssiNaMalha)
+            h += Math.ceil(fonteRssi(tam) * 1.4) + espacoCartao(tam)
+        if (temSnrNaMalha)
+            h += Math.ceil(fonteId(tam) * 1.4) + espacoCartao(tam)
         if (mostraId(tam))
             h += Math.ceil(fonteId(tam) * 1.4) + 2 * espacoCartao(tam)
         else
@@ -215,6 +240,14 @@ Item {
             return
 
         var lista = listaAtual()
+        // Antes do layout: as linhas de RSSI/SNR mudam a altura dos cartões.
+        var algumRssi = false, algumSnr = false
+        for (var r = 0; r < lista.length; ++r) {
+            if (lista[r].temRssi === true) algumRssi = true
+            if (lista[r].temSnr === true) algumSnr = true
+        }
+        temRssiNaMalha = algumRssi
+        temSnrNaMalha = algumSnr
         var layout = calcularLayout(lista, areaArvore.width, areaArvore.height)
         if (lista.length > 0)
             tamNo = layout.tam
@@ -229,6 +262,10 @@ Item {
                 pai: n.pai ? String(n.pai) : "",
                 ponte: n.ponte === true,
                 conectado: n.conectado === true,
+                temRssi: n.temRssi === true,
+                rssi: n.temRssi === true ? Math.round(Number(n.rssi)) : 0,
+                temSnr: n.temSnr === true,
+                snr: n.temSnr === true ? Math.round(Number(n.snr)) : 0,
                 cx: p.cx,
                 cy: p.cy,
                 saindo: false
@@ -369,6 +406,64 @@ Item {
                 }
             }
 
+            // Legenda das faixas do RSSI (só quando algum nó tem valor).
+            Row {
+                id: legendaRssi
+                visible: pagina.temTopologia && pagina.temRssiNaMalha
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 14
+
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "Legenda do sinal: excelente a partir de −55 dBm, bom a partir de −67, "
+                                 + "fraco a partir de −80, limite abaixo de −80"
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Sinal (dBm)"
+                    color: Tema.textoSuave
+                    font.family: Tema.fonte
+                    font.pixelSize: Tema.fonteBase - 1
+                    font.weight: Font.DemiBold
+                }
+
+                Repeater {
+                    model: [
+                        { faixa: "excelente", limite: "≥ −55" },
+                        { faixa: "bom", limite: "≥ −67" },
+                        { faixa: "fraco", limite: "≥ −80" },
+                        { faixa: "limite", limite: "< −80" }
+                    ]
+                    delegate: Row {
+                        id: itemLegenda
+                        required property var modelData
+                        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                        spacing: 6
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 18
+                            height: 4
+                            radius: 2
+                            color: pagina.corFaixa(itemLegenda.modelData.faixa)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: itemLegenda.modelData.faixa
+                            color: Tema.texto
+                            font.family: Tema.fonte
+                            font.pixelSize: Tema.fonteBase - 1
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: itemLegenda.modelData.limite
+                            color: Tema.textoSuave
+                            font.family: Tema.fonte
+                            font.pixelSize: Tema.fonteBase - 1
+                        }
+                    }
+                }
+            }
+
             // Selo "ao vivo" / "sem resposta"
             Selo {
                 visible: pagina.temTopologia
@@ -405,8 +500,26 @@ Item {
                     // cor muda: trocar o tema (claro/escuro) pede a repintura.
                     readonly property color corConectado: Tema.destaque
                     readonly property color corDesconectado: Tema.perigo
+                    readonly property color corExcelente: Tema.sinalExcelente
+                    readonly property color corBom: Tema.sinalBom
+                    readonly property color corFraco: Tema.sinalFraco
+                    readonly property color corLimite: Tema.sinalLimite
                     onCorConectadoChanged: requestPaint()
                     onCorDesconectadoChanged: requestPaint()
+                    onCorExcelenteChanged: requestPaint()
+                    onCorBomChanged: requestPaint()
+                    onCorFracoChanged: requestPaint()
+                    onCorLimiteChanged: requestPaint()
+
+                    // Enlace conectado: cor da faixa do RSSI do filho (o valor
+                    // descreve o enlace dele com o pai); sem valor, a cor de hoje.
+                    function corEnlace(faixa) {
+                        if (faixa === "excelente") return corExcelente
+                        if (faixa === "bom") return corBom
+                        if (faixa === "fraco") return corFraco
+                        if (faixa === "limite") return corLimite
+                        return corConectado
+                    }
 
                     // Os itens do Repeater são os delegates abaixo (têm nodeId, pai,
                     // conectado), mas o qmllint só os conhece como Item.
@@ -438,10 +551,12 @@ Item {
                             var alfa = Math.min(pai.opacity, filho.opacity) * Math.min(1, filho.scale)
                             if (alfa <= 0.01) continue
 
+                            var faixa = (filho.conectado && filho.temRssi) ? Logica.faixaRssi(filho.rssi) : ""
+
                             ctx.save()
                             ctx.globalAlpha = filho.conectado ? alfa : alfa * 0.55
-                            ctx.strokeStyle = filho.conectado ? linhas.corConectado : linhas.corDesconectado
-                            ctx.lineWidth = filho.conectado ? 3 : 2
+                            ctx.strokeStyle = filho.conectado ? linhas.corEnlace(faixa) : linhas.corDesconectado
+                            ctx.lineWidth = !filho.conectado ? 2 : (faixa !== "" ? 4 : 3)
                             if (!filho.conectado)
                                 ctx.setLineDash([6, 5])
                             ctx.beginPath()
@@ -469,9 +584,16 @@ Item {
                         required property string pai
                         required property bool ponte
                         required property bool conectado
+                        required property bool temRssi
+                        required property int rssi
+                        required property bool temSnr
+                        required property int snr
                         required property real cx
                         required property real cy
                         required property bool saindo
+
+                        // "" sem valor (ou nó desconectado / ponte).
+                        readonly property string faixa: temRssi ? Logica.faixaRssi(rssi) : ""
 
                         width: pagina.tamNo
                         height: pagina.alturaCartao(pagina.tamNo)
@@ -503,10 +625,15 @@ Item {
                         onOpacityChanged: linhas.requestPaint()
                         onConectadoChanged: linhas.requestPaint()
                         onPaiChanged: linhas.requestPaint()
+                        onTemRssiChanged: linhas.requestPaint()
+                        onRssiChanged: linhas.requestPaint()
 
                         Accessible.role: Accessible.StaticText
                         Accessible.name: (noItem.ponte ? "Ponte " : "Nó ") + noItem.nome
                                          + (noItem.conectado ? "" : ", desconectado")
+                                         + (noItem.faixa !== ""
+                                            ? ", sinal " + Logica.textoRssi(noItem.rssi) + ", " + noItem.faixa : "")
+                                         + (noItem.temSnr ? ", " + Logica.textoSnr(noItem.snr) : "")
 
                         Rectangle {
                             id: cartao
@@ -542,6 +669,50 @@ Item {
                                     font.family: Tema.fonte
                                     font.weight: Font.Bold
                                     font.pixelSize: pagina.fonteNome(pagina.tamNo)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                }
+                                // RSSI do enlace com o pai: bolinha na cor da faixa + "−61 dBm".
+                                // Nó conectado ainda sem medida mostra "sem medida";
+                                // ponte e desconectado ficam com a linha vazia.
+                                Item {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    visible: pagina.temRssiNaMalha
+                                    width: noItem.width - 10
+                                    height: Math.ceil(pagina.fonteRssi(pagina.tamNo) * 1.4)
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: Math.max(3, Math.round(pagina.tamNo * 0.04))
+                                        visible: !noItem.ponte && noItem.conectado
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: noItem.faixa !== ""
+                                            width: Math.round(pagina.fonteRssi(pagina.tamNo) * 0.7)
+                                            height: width
+                                            radius: width / 2
+                                            color: pagina.corFaixa(noItem.faixa)
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: noItem.faixa !== "" ? Logica.textoRssi(noItem.rssi) : "sem medida"
+                                            color: noItem.faixa !== "" ? Tema.texto : Tema.textoSuave
+                                            font.family: Tema.fonte
+                                            font.weight: noItem.faixa !== "" ? Font.DemiBold : Font.Normal
+                                            font.pixelSize: pagina.fonteRssi(pagina.tamNo)
+                                        }
+                                    }
+                                }
+                                // SNR do mesmo enlace (só ESP32 manda): pequeno, sem cor.
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: noItem.width - 10
+                                    visible: pagina.temSnrNaMalha
+                                    text: noItem.temSnr ? Logica.textoSnr(noItem.snr) : ""
+                                    color: Tema.textoSuave
+                                    font.family: Tema.fonte
+                                    font.pixelSize: pagina.fonteId(pagina.tamNo)
                                     horizontalAlignment: Text.AlignHCenter
                                     elide: Text.ElideRight
                                 }

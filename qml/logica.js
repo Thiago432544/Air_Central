@@ -119,3 +119,34 @@ function contarLigadas(statuses) {
             n++
     return n
 }
+
+// ---- RSSI do enlace de cada nó (contrato firmware/central v1.1) ----
+
+// Faixa do RSSI em dBm: "excelente" (>= -55), "bom" (>= -67), "fraco" (>= -80)
+// ou "limite" (< -80). Sem valor (0, que é como o EstadoMalha manda, ou
+// qualquer coisa que não seja um número de -100 a -1): "".
+function faixaRssi(rssi) {
+    if (typeof rssi !== "number" || !isFinite(rssi) || rssi >= 0 || rssi < -100)
+        return ""
+    if (rssi >= -55)
+        return "excelente"
+    if (rssi >= -67)
+        return "bom"
+    if (rssi >= -80)
+        return "fraco"
+    return "limite"
+}
+
+// "−61 dBm" (com o sinal de menos tipográfico); "" sem valor.
+function textoRssi(rssi) {
+    if (faixaRssi(rssi) === "")
+        return ""
+    return "−" + Math.abs(Math.round(rssi)) + " dBm"
+}
+
+// "SNR 24 dB" (arredondado); "" sem valor.
+function textoSnr(snr) {
+    if (typeof snr !== "number" || !isFinite(snr))
+        return ""
+    return "SNR " + Math.round(snr) + " dB"
+}

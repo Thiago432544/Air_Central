@@ -84,4 +84,42 @@ TestCase {
         compare(Logica.contarNaMalha(["CI102", "CI103", "AUD"], ["CI102", "CI103"]), 2)
         compare(Logica.contarLigadas(["Ligado", "Desligado", "Ligado"]), 2)
     }
+
+    // Faixas do RSSI (contrato v1.1): >= -55 excelente, >= -67 bom, >= -80 fraco, < -80 limite.
+    function test_faixaRssi_limites() {
+        compare(Logica.faixaRssi(-30), "excelente")
+        compare(Logica.faixaRssi(-55), "excelente")
+        compare(Logica.faixaRssi(-56), "bom")
+        compare(Logica.faixaRssi(-67), "bom")
+        compare(Logica.faixaRssi(-68), "fraco")
+        compare(Logica.faixaRssi(-80), "fraco")
+        compare(Logica.faixaRssi(-81), "limite")
+        compare(Logica.faixaRssi(-100), "limite")
+    }
+
+    // 0 é o "sem valor" que o EstadoMalha manda (RSSI válido vai de -100 a -1).
+    function test_faixaRssi_semValor() {
+        compare(Logica.faixaRssi(0), "")
+        compare(Logica.faixaRssi(undefined), "")
+        compare(Logica.faixaRssi(null), "")
+        compare(Logica.faixaRssi(NaN), "")
+        compare(Logica.faixaRssi("-60"), "")
+        compare(Logica.faixaRssi(5), "")
+    }
+
+    function test_textoRssi() {
+        compare(Logica.textoRssi(-61), "−61 dBm")
+        compare(Logica.textoRssi(-100), "−100 dBm")
+        compare(Logica.textoRssi(0), "")
+        compare(Logica.textoRssi(undefined), "")
+    }
+
+    function test_textoSnr() {
+        compare(Logica.textoSnr(24), "SNR 24 dB")
+        compare(Logica.textoSnr(24.4), "SNR 24 dB")
+        compare(Logica.textoSnr(31.6), "SNR 32 dB")
+        compare(Logica.textoSnr(undefined), "")
+        compare(Logica.textoSnr(null), "")
+        compare(Logica.textoSnr("24"), "")
+    }
 }
