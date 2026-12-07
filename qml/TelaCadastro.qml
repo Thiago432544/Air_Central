@@ -6,12 +6,31 @@ Item {
     id: root
 
     property int contagemAtual: 0
+    // Quantos códigos o padrão tem para o comando (a sala usa esses se não tiver os dela).
+    property int contagemPadrao: 0
+
+    // Salas da lista; vêm do push da TelaLista. Os códigos são guardados por sala.
+    property var salas: []
+    readonly property string kPadrao: "_padrao"
+    readonly property string salaAtual: comboSala.currentValue !== undefined ? comboSala.currentValue : kPadrao
+    readonly property string nomeSalaAtual: salaAtual === kPadrao ? "todas as salas" : salaAtual
+
+    ListModel { id: salasModel }
+
+    Component.onCompleted: {
+        salasModel.append({ text: "Todas as salas (padrão)", value: kPadrao })
+        for (let i = 0; i < salas.length; i++)
+            salasModel.append({ text: salas[i], value: salas[i] })
+        atualizarContagem()
+    }
 
     function atualizarContagem() {
         if (saveData && typeof saveData.get_command_count === "function") {
-            contagemAtual = saveData.get_command_count(comboComando.currentValue)
+            contagemAtual = saveData.get_command_count(salaAtual, comboComando.currentValue)
+            contagemPadrao = saveData.get_command_count(kPadrao, comboComando.currentValue)
         } else {
             contagemAtual = 0;
+            contagemPadrao = 0;
         }
     }
 
@@ -76,7 +95,7 @@ Item {
             }
 
             Text {
-                text: "Tem certeza que deseja apagar todos os códigos? Essa ação não pode ser desfeita."
+                text: "Tem certeza que deseja apagar todos os códigos de " + root.nomeSalaAtual + "? Essa ação não pode ser desfeita."
                 wrapMode: Text.WordWrap
                 font.pixelSize: 14
                 horizontalAlignment: Text.AlignHCenter
@@ -107,7 +126,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                     }
                     onClicked: {
-                        saveData.delete_all_data();
+                        saveData.delete_all_data(root.salaAtual);
                         // O atualizarContagem agora é chamado automaticamente pelo onCodes_size_changed
                         popupApagar.close()
                     }
@@ -147,7 +166,7 @@ Item {
             }
 
             Text {
-                text: "Deseja apagar apenas o último código gravado para " + comboComando.currentText + "?"
+                text: "Deseja apagar apenas o último código gravado para " + comboComando.currentText + " de " + root.nomeSalaAtual + "?"
                 wrapMode: Text.WordWrap
                 font.pixelSize: 14
                 horizontalAlignment: Text.AlignHCenter
@@ -178,8 +197,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                     }
                     onClicked: {
-                        // 2. ATUALIZADO: Passando o valor atual do combobox
-                        saveData.delete_data(comboComando.currentValue)
+                        saveData.delete_data(root.salaAtual, comboComando.currentValue)
                         popupApagarUltimo.close()
                     }
                 }
@@ -189,7 +207,7 @@ Item {
 
     Rectangle {
         width: 450
-        height: 500
+        height: 600
         anchors.centerIn: parent
         color: "white"
         radius: 12
@@ -198,7 +216,7 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 30
-            spacing: 20
+            spacing: 18
 
             Text {
                 text: "Configuração de Códigos IR"
@@ -207,6 +225,24 @@ Item {
                 color: "#333333"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.bottomMargin: 10
+            }
+
+            Text {
+                text: "Sala (cada ar pode ter os seus códigos):"
+                font.pixelSize: 14
+                color: "#666666"
+            }
+
+            ComboBox {
+                id: comboSala
+                model: salasModel
+                textRole: "text"
+                valueRole: "value"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 45
+                font.pixelSize: 16
+
+                onCurrentValueChanged: atualizarContagem()
             }
 
             Text {
@@ -239,7 +275,10 @@ Item {
                 spacing: 10
 
                 Text {
-                    text: "Códigos registrados para este comando:"
+                    // Sala sem código próprio usa o do padrão: avisa para não parecer vazio.
+                    text: (root.salaAtual !== root.kPadrao && root.contagemAtual === 0 && root.contagemPadrao > 0)
+                          ? "Sem código próprio (usa o padrão):"
+                          : "Códigos registrados para este comando:"
                     font.pixelSize: 13
                     color: "#666666"
                     Layout.fillWidth: true
@@ -285,9 +324,9 @@ Item {
 
                 onClicked: {
                     let comandoEscolhido = comboComando.currentValue
-                    receiveData.set_waited_command(comandoEscolhido)
+                    receiveData.set_waited_command(root.salaAtual, comandoEscolhido)
                     sendData.require_ir_read()
-                    console.log("Iniciando processo de gravação para:", comandoEscolhido)
+                    console.log("Iniciando processo de gravação para:", root.salaAtual, comandoEscolhido)
                 }
             }
 

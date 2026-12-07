@@ -1,5 +1,6 @@
 #include "senddata.h"
 #include "pacotessinc.h"
+#include "codigosir.h"
 
 SendData::SendData(QSerialPort *portaSerial, QObject *parent)
     : QObject(parent), serial(portaSerial)
@@ -263,7 +264,8 @@ void SendData::sinc_esp_data(const QStringList &salas)
     }
 
     if (fileCodes.open(QIODevice::ReadOnly)) {
-        const QJsonObject objCodes = QJsonDocument::fromJson(fileCodes.readAll()).object();
+        const QJsonObject objCodes =
+            CodigosIR::migrar(QJsonDocument::fromJson(fileCodes.readAll()).object());
         fileCodes.close();
 
         for (const QJsonObject &pacote : montarPacotesSinc(rootAgendamentos, objCodes, salas))

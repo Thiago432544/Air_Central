@@ -27,7 +27,8 @@ public:
     Q_INVOKABLE QStringList list_ports();
 
 public slots:
-    void set_waited_command(QString commandType);
+    // O próximo código lido pela ponte é salvo como "commandType" da "sala".
+    void set_waited_command(QString sala, QString commandType);
 
 signals:
     void newDeviceDetected(QString idEsp);
@@ -49,6 +50,7 @@ private:
     QSerialPort *serialPort;
     QByteArray buffer;
     QString waitedCommand = "";
+    QString waitedSala = "";
 
     SaveData *saveData;
 };

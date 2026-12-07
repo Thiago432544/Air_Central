@@ -1,4 +1,5 @@
 #include "pacotessinc.h"
+#include "codigosir.h"
 
 #include <QJsonArray>
 
@@ -30,9 +31,10 @@ QList<QJsonObject> montarPacotesSinc(const QJsonObject &agendamentos,
         cmdClear["id"] = idEsp;
         pacotes.append(cmdClear);
 
-        // Todos os códigos do sistema vão para a flash do nó, para o
-        // liga/desliga manual funcionar.
-        for (auto itCode = codigos.begin(); itCode != codigos.end(); ++itCode) {
+        // Os códigos da sala (os dela e, no que faltar, os do padrão) vão para
+        // a flash do nó, para o liga/desliga manual funcionar.
+        const QJsonObject daSala = CodigosIR::codigosDaSala(codigos, idEsp);
+        for (auto itCode = daSala.begin(); itCode != daSala.end(); ++itCode) {
             const QJsonArray rawArray = itCode.value().toArray();
             if (rawArray.isEmpty())
                 continue;
@@ -45,19 +47,28 @@ QList<QJsonObject> montarPacotesSinc(const QJsonObject &agendamentos,
             pacotes.append(cmdCode);
         }
 
-        // Só os horários dos agendamentos
+        // Só os horários dos agendamentos. "Ligar a 22°" vira dois disparos no
+        // mesmo minuto: o código "Ligar" e, se a sala tiver o código "22", ele
+        // também (ajusta a temperatura). Antes ia só o "22" e, sem esse código
+        // gravado, o nó não fazia nada.
         for (const QJsonValue &v : rotinas) {
             const QJsonObject rotina = v.toObject();
             const QString acao = rotina["acao"].toString();
             const QString temp = rotina["temp"].toString();
 
-            QJsonObject cmdSchedule;
-            cmdSchedule["command"] = "Add_Schedule";
-            cmdSchedule["id"] = idEsp;
-            cmdSchedule["dia"] = numeroDoDia(rotina["dia"].toString());
-            cmdSchedule["hora"] = rotina["hora"].toString();
-            cmdSchedule["code"] = (acao == "Ligar" && temp != "--") ? temp : acao;
-            pacotes.append(cmdSchedule);
+            QStringList codigosDoHorario = {acao};
+            if (acao == "Ligar" && temp != "--" && daSala.contains(temp))
+                codigosDoHorario << temp;
+
+            for (const QString &codigo : codigosDoHorario) {
+                QJsonObject cmdSchedule;
+                cmdSchedule["command"] = "Add_Schedule";
+                cmdSchedule["id"] = idEsp;
+                cmdSchedule["dia"] = numeroDoDia(rotina["dia"].toString());
+                cmdSchedule["hora"] = rotina["hora"].toString();
+                cmdSchedule["code"] = codigo;
+                pacotes.append(cmdSchedule);
+            }
         }
     }
 

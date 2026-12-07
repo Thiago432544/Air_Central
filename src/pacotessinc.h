@@ -7,7 +7,8 @@
 
 // Monta os pacotes da sincronização (botão ⏱) que vão para os nós, sem o
 // pacote da hora: para cada sala, Clear_Memory, um Add_Code por código IR
-// gravado (o último de cada comando) e um Add_Schedule por agendamento.
+// que a sala usa (o último de cada comando; ver CodigosIR::codigosDaSala) e um
+// Add_Schedule por agendamento. "codigos" é o codes.json já no formato por sala.
 //
 // Salas: as que têm agendamentos e, além delas, as de "salasExtras" (as salas
 // da lista). Sem as extras, uma sala sem agendamento nunca recebia os códigos

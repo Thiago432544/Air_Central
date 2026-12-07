@@ -113,12 +113,10 @@ void ReceiveData::decode_data(QJsonObject jsonObject)
 
         QString code = jsonObject["code"].toString();
 
-        QJsonObject novoDado;
-        novoDado[waitedCommand] = code;
-
-        saveData->save_data(novoDado);
+        saveData->save_code(waitedSala, waitedCommand, code);
 
         waitedCommand = "";
+        waitedSala = "";
         qDebug() << "Código salvo com sucesso!";
     }
 
@@ -158,8 +156,9 @@ void ReceiveData::decode_data(QJsonObject jsonObject)
     }
 }
 
-void ReceiveData::set_waited_command(QString commandType)
+void ReceiveData::set_waited_command(QString sala, QString commandType)
 {
+    waitedSala = sala.isEmpty() ? CodigosIR::kPadrao : sala;
     waitedCommand = commandType;
-    qDebug() << "ReceiveData agora está aguardando um código para:" << waitedCommand;
+    qDebug() << "ReceiveData agora está aguardando um código para:" << waitedSala << waitedCommand;
 }

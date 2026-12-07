@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QProcess>
 
+#include "codigosir.h"
+
 #define ARQUIVO_AGENDAMENTOS "agendamentos.json"
 
 using namespace std;
@@ -18,13 +20,15 @@ class SaveData: public QObject
 public:
     SaveData();
 
-    void save_data(const QJsonObject data);
+    // Códigos IR por sala (ver codigosir.h). sala = CodigosIR::kPadrao
+    // ("_padrao") vale para as salas sem código próprio.
+    void save_code(const QString &sala, const QString &comando, const QString &codigo);
 
-    Q_INVOKABLE void delete_data(const QString &comando);
+    Q_INVOKABLE void delete_data(const QString &sala, const QString &comando);
 
-    Q_INVOKABLE void delete_all_data();
+    Q_INVOKABLE void delete_all_data(const QString &sala);
 
-    Q_INVOKABLE int get_command_count(const QString &comando);
+    Q_INVOKABLE int get_command_count(const QString &sala, const QString &comando);
 
     Q_INVOKABLE void adicionar_regra(QString idEsp, QString hora, QString acao, QString temp, QString dia);
 
@@ -39,7 +43,9 @@ signals:
     void agendamentos_atualizados();
 
 private:
-    QJsonObject data;
+    QJsonObject data; // codes.json, formato por sala
+
+    void gravar_codigos();
 
     QJsonObject ler_arquivo();
     void salvar_arquivo(const QJsonObject &jsonObj);

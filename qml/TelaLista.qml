@@ -13,16 +13,9 @@ Item {
         z: -1
     }
 
+    // Começa vazia: as salas entram pelas placas da malha e pelo SACI.
     ListModel {
         id: modeloLista
-        Component.onCompleted: {
-                    // 1. O Auditório que você pediu (Com agendamento)
-        append({
-            "name": "Auditório - T03",
-            "status": "Desligado",
-            "targetTemp": "22",
-        })
-        }
     }
 
     Timer {
@@ -264,7 +257,7 @@ Item {
                                 Text { text: "Dia da Semana"; font.pixelSize: 12; font.bold: true; color: "#64748b" }
                                 ComboBox {
                                     id: comboDia
-                                    model: ["Seg", "Ter", "Qua", "Qui", "Sex", "Sab"]
+                                    model: ["Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"]
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 40
                                 }
@@ -496,7 +489,13 @@ Item {
                             font.pixelSize: 13; font.bold: true
                             contentItem: Text { text: parent.text; font: parent.font; color: "#334155"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                             background: Rectangle { color: parent.pressed ? "#e2e8f0" : "#ffffff"; border.color: "#cbd5e1"; radius: 10 }
-                            onClicked: { if (typeof stackView !== "undefined") stackView.push("TelaCadastro.qml") }
+                            onClicked: {
+                                if (typeof stackView === "undefined") return
+                                // Os códigos IR são por sala: a tela de cadastro recebe as salas da lista.
+                                let salas = []
+                                for (let i = 0; i < modeloLista.count; i++) salas.push(modeloLista.get(i).name)
+                                stackView.push("TelaCadastro.qml", { salas: salas })
+                            }
                         }
 
                         // Botão Topologia da malha

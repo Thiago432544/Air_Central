@@ -14,22 +14,16 @@ SaveData::SaveData()
                 this->data = documento.object();
         }
 
+        // codes.json antigo (um conjunto só para todas as salas): vira o padrão.
+        const QJsonObject migrado = CodigosIR::migrar(this->data);
+        if (migrado != this->data) {
+            this->data = migrado;
+            gravar_codigos();
+            qDebug() << "codes.json convertido para códigos por sala (os antigos viraram o padrão)";
+        }
     } else {
-        this->data["Ligar"] = QJsonArray();
-        this->data["Desligar"] = QJsonArray();
-
-        for (int i = 16; i <= 30; ++i) {
-            this->data[QString::number(i)] = QJsonArray();
-        }
-
-        if (fileCodes.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            QJsonDocument novoDocumento(this->data);
-            fileCodes.write(novoDocumento.toJson(QJsonDocument::Indented));
-            fileCodes.close();
-            qDebug() << "Arquivo codes.json criado";
-        } else {
-            qDebug() << "Erro ao criar o arquivo codes.json";
-        }
+        gravar_codigos();
+        qDebug() << "Arquivo codes.json criado";
     }
 
     QFile fileAgendamentos(ARQUIVO_AGENDAMENTOS);
@@ -49,94 +43,55 @@ SaveData::SaveData()
     }
 }
 
-void SaveData::save_data(const QJsonObject newData)
-{
-    bool foiModificado = false;
-
-    for (auto it = newData.constBegin(); it != newData.constEnd(); ++it) {
-        QString chave = it.key();
-        QJsonValue novoCodigo = it.value();
-
-        QJsonArray arrayAtual = this->data.value(chave).toArray();
-
-        if (!arrayAtual.contains(novoCodigo)) {
-            arrayAtual.append(novoCodigo);
-
-            this->data[chave] = arrayAtual;
-
-            foiModificado = true;
-        }
-    }
-
-    if (foiModificado) {
-        QFile file("codes.json");
-        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            QJsonDocument documento(this->data);
-            file.write(documento.toJson(QJsonDocument::Indented));
-            file.close();
-            qDebug() << "Novo código adicionado à lista e salvo com sucesso!";
-            emit codes_size_changed();
-        }
-    } else {
-        qDebug() << "O código recebido já estava salvo. Arquivo ignorado.";
-    }
-}
-
-void SaveData::delete_data(const QString &comando)
-{
-    if (data.isEmpty()) {
-        qDebug() << "Está vazio, nada para apagar.";
-        return;
-    }
-
-    QJsonArray arrayAtual = data[comando].toArray();
-
-    if (arrayAtual.isEmpty()) {
-        qDebug() << "O comando" << comando << "já está sem códigos.";
-        return;
-    }
-
-    arrayAtual.removeLast();
-
-    data[comando] = arrayAtual;
-
-    QFile file("codes.json");
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QJsonDocument documento(this->data);
-        file.write(documento.toJson(QJsonDocument::Indented));
-        file.close();
-        qDebug() << "Último código de" << comando << "apagado e arquivo salvo com sucesso!";
-    } else {
-        qDebug() << "Erro ao salvar o arquivo codes.json";
-    }
-
-    emit codes_size_changed();
-}
-
-void SaveData::delete_all_data()
+void SaveData::gravar_codigos()
 {
     QFile file("codes.json");
-    file.remove();
-    qDebug() << "Arquivo apagado";
-
-    this->data = QJsonObject();
-    this->data["Ligar"]    = QJsonArray();
-    this->data["Desligar"] = QJsonArray();
-    for (int i = 16; i <= 30; ++i)
-        this->data[QString::number(i)] = QJsonArray();
-
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         file.write(QJsonDocument(this->data).toJson(QJsonDocument::Indented));
         file.close();
-        qDebug() << "Arquivo recriado limpo";
+    } else {
+        qDebug() << "Erro ao salvar o arquivo codes.json";
+    }
+}
+
+void SaveData::save_code(const QString &sala, const QString &comando, const QString &codigo)
+{
+    const QJsonObject novo = CodigosIR::adicionar(this->data, sala, comando, codigo);
+    if (novo == this->data) {
+        qDebug() << "O código recebido já estava salvo para" << sala << comando << ". Ignorado.";
+        return;
     }
 
+    this->data = novo;
+    gravar_codigos();
+    qDebug() << "Código de" << comando << "salvo para" << sala;
     emit codes_size_changed();
 }
 
-int SaveData::get_command_count(const QString &comando)
+void SaveData::delete_data(const QString &sala, const QString &comando)
 {
-    return this->data[comando].toArray().size();
+    if (CodigosIR::contar(this->data, sala, comando) == 0) {
+        qDebug() << "O comando" << comando << "de" << sala << "já está sem códigos.";
+        return;
+    }
+
+    this->data = CodigosIR::apagarUltimo(this->data, sala, comando);
+    gravar_codigos();
+    qDebug() << "Último código de" << comando << "de" << sala << "apagado.";
+    emit codes_size_changed();
+}
+
+void SaveData::delete_all_data(const QString &sala)
+{
+    this->data = CodigosIR::apagarSala(this->data, sala);
+    gravar_codigos();
+    qDebug() << "Códigos de" << sala << "apagados.";
+    emit codes_size_changed();
+}
+
+int SaveData::get_command_count(const QString &sala, const QString &comando)
+{
+    return CodigosIR::contar(this->data, sala, comando);
 }
 
 QJsonObject SaveData::ler_arquivo()
