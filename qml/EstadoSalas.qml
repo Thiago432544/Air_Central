@@ -21,6 +21,9 @@ Item {
     // Tempo (ms) do último comando confirmado com Ack; -1 = nenhum ainda.
     property int ultimoRttMs: -1
 
+    // A porta da ponte está aberta? (vem de receiveData.conexaoMudou)
+    property bool portaAberta: false
+
     // Nomes das salas na ordem da lista. Só muda quando a lista de nomes muda
     // (não a cada status), para quem monta seletores com as salas.
     property var nomesDaLista: []
@@ -111,7 +114,10 @@ Item {
         let i = indiceDe(nome)
         if (i < 0) return
         let novoStatus = (modelo.get(i).status === "Ligado") ? "Desligado" : "Ligado"
-        modelo.setProperty(i, "status", novoStatus)
+        // Com a porta fechada nenhum Ack nem falha de entrega vai chegar para
+        // desfazer a mudança: o cartão fica como está e o envio mostra o erro.
+        if (portaAberta)
+            modelo.setProperty(i, "status", novoStatus)
         if (typeof sendData !== "undefined") sendData.send_command_status(nome, novoStatus)
     }
 
@@ -119,7 +125,7 @@ Item {
     // disparado pelo debounce do cartão.
     function definirTemperatura(nome, temp) {
         let i = indiceDe(nome)
-        if (i < 0) return
+        if (i < 0 || !portaAberta) return   // porta fechada: não mexe no cartão
         modelo.setProperty(i, "targetTemp", temp.toString())
     }
 
@@ -270,6 +276,12 @@ Item {
         target: (typeof receiveData !== "undefined") ? receiveData : null
         ignoreUnknownSignals: true
         function onNewDeviceDetected(idEsp) { estado.adicionarSala(idEsp) }
+
+        function onConexaoMudou(aberta) {
+            estado.portaAberta = aberta
+            if (!aberta)
+                estado.ultimoRttMs = -1   // "Último comando" volta ao vazio
+        }
 
         // Estado real informado pelo nó depois de executar um comando.
         function onStatusUpdated(idEsp, status, temp) {

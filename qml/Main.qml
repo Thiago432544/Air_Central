@@ -24,7 +24,7 @@ ApplicationWindow {
 
     // Atalho ⏱ de uma sala: abre a página Automações filtrada por ela.
     function abrirAutomacoes(sala) {
-        paginaAutomacoes.salaFiltro = sala
+        paginaAutomacoes.irParaSala(sala)
         pagina = 2
     }
 
@@ -42,6 +42,10 @@ ApplicationWindow {
             Layout.fillHeight: true
             pagina: janela.pagina
             onPaginaEscolhida: (indice) => janela.pagina = indice
+            onFalhaAoConectar: (porta) => {
+                textoErro.text = "Não consegui abrir " + porta + " — confira se a placa está ligada e se a porta não está em uso por outro programa."
+                popupErro.open()
+            }
         }
 
         StackLayout {

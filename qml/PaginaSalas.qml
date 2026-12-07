@@ -19,11 +19,15 @@ Item {
 
     // Relógio para a "próxima automação" dos cartões (a cada minuto).
     property date agora: new Date()
+    // O primeiro tick cai na virada do minuto; cada tick realinha o seguinte.
     Timer {
-        interval: 60000
+        interval: Logica.msAteProximoMinuto(Date.now())
         repeat: true
         running: true
-        onTriggered: pagina.agora = new Date()
+        onTriggered: {
+            pagina.agora = new Date()
+            interval = Logica.msAteProximoMinuto(Date.now())
+        }
     }
 
     readonly property int totalSalas: estado.nomesDaLista.length
@@ -161,7 +165,7 @@ Item {
                     width: parent.width - 4 * Tema.espaco
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: "Nenhuma sala ainda — conecte a ponte ou importe do SACI"
+                    text: "Nenhuma sala ainda — conecte a ponte"
                     color: Tema.textoSuave
                     font.family: Tema.fonte
                     font.pixelSize: Tema.fonteBase + 1

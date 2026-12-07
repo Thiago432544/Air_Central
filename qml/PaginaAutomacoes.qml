@@ -26,16 +26,29 @@ Item {
         return todas.filter(r => r.sala === salaFiltro)
     }
 
-    // Sala do formulário: a do filtro, ou a primeira da lista.
+    // Sala do formulário e a escolha guardada pelo nome (a lista de salas pode
+    // ser refeita a qualquer hora e o ComboBox voltaria para a primeira).
     readonly property string salaForm: seletorSala.currentIndex >= 0
         ? seletorSala.currentText : ""
+    property string salaEscolhida: ""
     readonly property bool ligar: seletorAcao.currentIndex === 0
 
-    // Quando o filtro muda por fora (⏱ do cartão), o formulário acompanha.
-    onSalaFiltroChanged: {
-        let i = estado.nomesDaLista.indexOf(salaFiltro)
+    // Trava curta depois de apagar/adicionar: um duplo clique não repete a ação
+    // (a lista é refeita e a regra seguinte passaria para baixo do mouse).
+    Timer { id: trava; interval: 400 }
+
+    function selecionarSalaForm(nome) {
+        salaEscolhida = nome
+        let i = estado.nomesDaLista.indexOf(nome)
         if (i >= 0)
             seletorSala.currentIndex = i
+    }
+
+    // ⏱ de um cartão: filtra pela sala e põe a mesma sala no formulário
+    // (funciona também quando o filtro já era essa sala).
+    function irParaSala(sala) {
+        salaFiltro = sala
+        selecionarSalaForm(sala)
     }
 
     function doisDigitos(n) {
@@ -49,7 +62,11 @@ Item {
         let acao = ligar ? "Ligar" : "Desligar"
         // "--" é o que a tela antiga gravava para Desligar (a temperatura não vale).
         let temp = ligar ? String(16 + seletorTemp.currentIndex) : "--"
+        trava.restart()
         estado.adicionarRegra(salaForm, Logica.ORDEM_LISTA[seletorDia.currentIndex], hora, acao, temp)
+        // A regra nova tem de aparecer: se o filtro mostra outra sala, passa para a do formulário.
+        if (salaFiltro !== "" && salaFiltro !== salaForm)
+            salaFiltro = salaForm
     }
 
     ColumnLayout {
@@ -92,7 +109,11 @@ Item {
                     return lista
                 }
                 currentIndex: pagina.salaFiltro === "" ? 0 : Math.max(0, model.indexOf(pagina.salaFiltro))
-                onActivated: (i) => pagina.salaFiltro = (i === 0 ? "" : model[i])
+                onActivated: (i) => {
+                    pagina.salaFiltro = (i === 0 ? "" : model[i])
+                    if (i > 0)
+                        pagina.selecionarSalaForm(model[i])
+                }
             }
         }
 
@@ -127,6 +148,13 @@ Item {
                             Layout.preferredWidth: 170
                             Accessible.name: "Sala da automação"
                             model: pagina.estado.nomesDaLista
+                            onActivated: pagina.salaEscolhida = currentText
+                            // O ComboBox volta para a primeira sala quando o modelo muda.
+                            onModelChanged: {
+                                let i = pagina.estado.nomesDaLista.indexOf(pagina.salaEscolhida)
+                                if (i >= 0)
+                                    currentIndex = i
+                            }
                         }
                     }
 
@@ -193,20 +221,32 @@ Item {
                         Layout.alignment: Qt.AlignBottom
                         tipo: "primario"
                         text: "Adicionar"
-                        enabled: pagina.salaForm !== ""
+                        enabled: pagina.salaForm !== "" && !trava.running
                         onClicked: pagina.adicionar()
                     }
                 }
             }
         }
 
-        Text {
+        RowLayout {
             Layout.fillWidth: true
-            text: "Depois de mudar, toque em Sincronizar para enviar às placas."
-            color: Tema.textoSuave
-            font.family: Tema.fonte
-            font.pixelSize: Tema.fontePequena
-            wrapMode: Text.WordWrap
+            spacing: 12
+
+            Text {
+                Layout.fillWidth: true
+                text: "Depois de mudar, toque em Sincronizar para enviar às placas."
+                color: Tema.textoSuave
+                font.family: Tema.fonte
+                font.pixelSize: Tema.fontePequena
+                wrapMode: Text.WordWrap
+            }
+
+            Botao {
+                tipo: "secundario"
+                text: "⏱  Sincronizar"
+                Accessible.name: "Sincronizar horários e códigos com as salas"
+                onClicked: pagina.estado.sincronizar()
+            }
         }
 
         // ---- Lista ----
@@ -274,8 +314,8 @@ Item {
 
                         Selo {
                             visible: linhaRegra.modelData.foraDaLista
-                            texto: "fora da lista"
-                            tipo: "perigo"
+                            texto: "sem placa na lista"
+                            tipo: "neutro"
                         }
 
                         Item { Layout.fillWidth: true }
@@ -285,8 +325,12 @@ Item {
                             text: "🗑"
                             Accessible.name: "Apagar a automação de " + linhaRegra.modelData.sala
                                 + " " + linhaRegra.modelData.dia + " " + linhaRegra.modelData.hora
-                            onClicked: pagina.estado.removerRegra(linhaRegra.modelData.sala,
-                                                                  linhaRegra.modelData.indice)
+                            enabled: !trava.running
+                            onClicked: {
+                                trava.restart()
+                                pagina.estado.removerRegra(linhaRegra.modelData.sala,
+                                                           linhaRegra.modelData.indice)
+                            }
                         }
                     }
                 }
