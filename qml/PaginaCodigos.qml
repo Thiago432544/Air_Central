@@ -21,6 +21,23 @@ Item {
     readonly property string kPadrao: "_padrao"
     readonly property string salaAtual: comboSala.currentValue !== undefined ? comboSala.currentValue : kPadrao
     readonly property string nomeSalaAtual: salaAtual === kPadrao ? "todas as salas" : salaAtual
+    // Rótulo curto para o botão: "Apagar todos de CI103" / "Apagar todos do padrão".
+    readonly property string rotuloApagarTodos: salaAtual === kPadrao ? "Apagar todos do padrão" : "Apagar todos de " + salaAtual
+
+    // Sala e comando de quando o popup de apagar foi aberto: o texto e a ação
+    // usam estes, mesmo que a lista de salas seja refeita com o popup aberto.
+    property string salaDoPopup: kPadrao
+    property string comandoDoPopup: ""
+    property string comandoDoPopupTexto: ""
+    readonly property string nomeDoPopup: salaDoPopup === kPadrao ? "no padrão" : "de " + salaDoPopup
+
+    // Trava curta depois de confirmar uma exclusão: um duplo clique em "Sim,
+    // apagar" não cai no botão que fica embaixo do popup.
+    Timer { id: trava; interval: 400 }
+
+    // Espera do código do controle (some quando o código chega ou em 15 s).
+    property string aguardando: ""
+    Timer { id: timerAguardando; interval: 15000; onTriggered: pagina.aguardando = "" }
 
     // Sala escolhida pelo usuário: volta a ser selecionada quando a lista é refeita.
     property string salaEscolhida: kPadrao
@@ -66,6 +83,8 @@ Item {
 
         function onCodes_size_changed() {
             pagina.atualizarContagem()
+            pagina.aguardando = ""
+            timerAguardando.stop()
         }
     }
 
@@ -238,7 +257,21 @@ Item {
                         receiveData.set_waited_command(pagina.salaAtual, comandoEscolhido)
                         sendData.require_ir_read()
                         console.log("Iniciando processo de gravação para:", pagina.salaAtual, comandoEscolhido)
+                        pagina.aguardando = comboComando.currentText + " · " + (pagina.salaAtual === pagina.kPadrao ? "padrão" : pagina.salaAtual)
+                        timerAguardando.restart()
                     }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: pagina.aguardando !== ""
+                    text: "Aguardando o controle: " + pagina.aguardando + "…"
+                    color: Tema.destaque
+                    font.family: Tema.fonte
+                    font.pixelSize: Tema.fontePequena
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                    Accessible.role: Accessible.StaticText
                 }
 
                 Text {
@@ -267,16 +300,27 @@ Item {
                         tipo: "secundario"
                         text: pagina.contagemAtual > 0 ? "↩  Apagar último de " + comboComando.currentText
                                                        : "↩  Apagar último código"
-                        enabled: pagina.contagemAtual > 0
-                        onClicked: popupApagarUltimo.open()
+                        enabled: pagina.contagemAtual > 0 && !trava.running
+                        onClicked: {
+                            pagina.salaDoPopup = pagina.salaAtual
+                            pagina.comandoDoPopup = comboComando.currentValue
+                            pagina.comandoDoPopupTexto = comboComando.currentText
+                            popupApagarUltimo.open()
+                        }
                     }
 
                     Botao {
                         Layout.fillWidth: true
                         tipo: "perigo"
-                        text: "🗑  Apagar todos os códigos"
-                        Accessible.name: "Apagar todos os códigos de " + pagina.nomeSalaAtual
-                        onClicked: popupApagar.open()
+                        text: "🗑  " + pagina.rotuloApagarTodos
+                        enabled: !trava.running
+                        Accessible.name: pagina.salaAtual === pagina.kPadrao
+                                         ? "Apagar todos os códigos de todos os comandos do padrão"
+                                         : "Apagar todos os códigos de todos os comandos de " + pagina.salaAtual
+                        onClicked: {
+                            pagina.salaDoPopup = pagina.salaAtual
+                            popupApagar.open()
+                        }
                     }
                 }
             }
@@ -315,7 +359,9 @@ Item {
             }
 
             Text {
-                text: "Tem certeza que deseja apagar todos os códigos de " + pagina.nomeSalaAtual + "? Essa ação não pode ser desfeita."
+                text: pagina.salaDoPopup === pagina.kPadrao
+                      ? "Tem certeza que deseja apagar todos os códigos padrão (usados pelas salas sem código próprio)? Os códigos próprios de cada sala não serão apagados. Essa ação não pode ser desfeita."
+                      : "Tem certeza que deseja apagar todos os códigos de todos os comandos de " + pagina.salaDoPopup + "? Essa ação não pode ser desfeita."
                 color: Tema.texto
                 wrapMode: Text.WordWrap
                 font.family: Tema.fonte
@@ -338,7 +384,8 @@ Item {
                     tipo: "perigo"
                     text: "Sim, apagar"
                     onClicked: {
-                        saveData.delete_all_data(pagina.salaAtual);
+                        trava.restart()
+                        saveData.delete_all_data(pagina.salaDoPopup);
                         // O contador é refeito sozinho pelo onCodes_size_changed.
                         popupApagar.close()
                     }
@@ -377,7 +424,7 @@ Item {
             }
 
             Text {
-                text: "Deseja apagar apenas o último código gravado para " + comboComando.currentText + " de " + pagina.nomeSalaAtual + "?"
+                text: "Deseja apagar apenas o último código gravado para " + pagina.comandoDoPopupTexto + " " + pagina.nomeDoPopup + "?"
                 color: Tema.texto
                 wrapMode: Text.WordWrap
                 font.family: Tema.fonte
@@ -400,7 +447,8 @@ Item {
                     tipo: "perigo"
                     text: "Sim, apagar"
                     onClicked: {
-                        saveData.delete_data(pagina.salaAtual, comboComando.currentValue)
+                        trava.restart()
+                        saveData.delete_data(pagina.salaDoPopup, pagina.comandoDoPopup)
                         popupApagarUltimo.close()
                     }
                 }

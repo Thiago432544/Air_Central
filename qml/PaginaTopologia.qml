@@ -18,7 +18,13 @@ Item {
     // propriedade para a página poder ser carregada com dados de teste.
     property var estado: (typeof estadoMalha !== "undefined") ? estadoMalha : null
 
+    // Porta serial aberta (vem da barra lateral): muda o texto do estado vazio.
+    property bool portaAberta: false
+    // Já chegou topologia alguma vez: sem dados com a porta aberta passa a ser "queda".
+    property bool jaTeveTopologia: false
+
     readonly property bool temTopologia: estado ? estado.temTopologia : false
+    onTemTopologiaChanged: if (temTopologia) jaTeveTopologia = true
     readonly property int totalConectados: estado ? estado.totalConectados : 0
     readonly property double ultimaAtualizacaoMs: estado ? estado.ultimaAtualizacaoMs : 0
 
@@ -352,7 +358,10 @@ Item {
                     text: pagina.temTopologia
                           ? pagina.totalConectados + (pagina.totalConectados === 1 ? " nó conectado" : " nós conectados")
                             + " · atualizado há " + pagina.segundosDesdeAtualizacao + " s"
-                          : "Sem dados da malha ainda"
+                          : (pagina.portaAberta
+                             ? (pagina.jaTeveTopologia ? "A ponte não respondeu nos últimos 10 s"
+                                                       : "Esperando a ponte responder…")
+                             : "Sem dados da malha ainda")
                     color: Tema.textoSuave
                     font.family: Tema.fonte
                     font.pixelSize: Tema.fonteBase
@@ -591,7 +600,8 @@ Item {
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Conecte a ponte para ver a malha"
+                        text: pagina.portaAberta ? "Esperando a ponte responder…"
+                                                 : "Conecte a ponte para ver a malha"
                         color: Tema.texto
                         font.family: Tema.fonte
                         font.pixelSize: Tema.fonteBase + 4
@@ -599,7 +609,8 @@ Item {
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Escolha a porta na barra lateral e clique em Conectar."
+                        text: pagina.portaAberta ? "A porta está aberta; a malha aparece assim que a ponte enviar a topologia."
+                                                 : "Escolha a porta na barra lateral e clique em Conectar."
                         color: Tema.textoSuave
                         font.family: Tema.fonte
                         font.pixelSize: Tema.fonteBase

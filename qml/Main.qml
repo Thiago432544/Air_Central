@@ -63,7 +63,9 @@ ApplicationWindow {
                 }
             }
 
-            PaginaTopologia {}
+            PaginaTopologia {
+                portaAberta: estadoSalas.portaAberta
+            }
 
             PaginaAutomacoes {
                 id: paginaAutomacoes
