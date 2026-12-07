@@ -326,16 +326,6 @@ Item {
         height: 50
         spacing: 16
 
-        Button {
-            id: botaoVoltar
-            text: "← Voltar"
-            Layout.preferredWidth: 110; Layout.preferredHeight: 42
-            font.pixelSize: 13; font.bold: true
-            contentItem: Text { text: botaoVoltar.text; font: botaoVoltar.font; color: "#334155"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-            background: Rectangle { color: botaoVoltar.pressed ? "#e2e8f0" : "#ffffff"; border.color: "#cbd5e1"; radius: 10 }
-            onClicked: { if (typeof stackView !== "undefined") stackView.pop() }
-        }
-
         ColumnLayout {
             spacing: 2
             Layout.fillWidth: true

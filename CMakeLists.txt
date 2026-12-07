@@ -24,7 +24,10 @@ qt_add_qml_module(appCentral_Ar_Condicionado
     VERSION 1.0
     QML_FILES
         qml/Main.qml
-        qml/TelaLista.qml
+        qml/EstadoSalas.qml
+        qml/BarraLateral.qml
+        qml/PaginaSalas.qml
+        qml/CartaoSala.qml
         qml/TelaCadastro.qml
         qml/TelaTopologia.qml
         qml/logica.js

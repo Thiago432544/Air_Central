@@ -9,18 +9,31 @@ Item {
     // Quantos códigos o padrão tem para o comando (a sala usa esses se não tiver os dela).
     property int contagemPadrao: 0
 
-    // Salas da lista; vêm do push da TelaLista. Os códigos são guardados por sala.
+    // Salas da lista; vêm do estado comum (Main). Os códigos são guardados por sala.
     property var salas: []
     readonly property string kPadrao: "_padrao"
     readonly property string salaAtual: comboSala.currentValue !== undefined ? comboSala.currentValue : kPadrao
     readonly property string nomeSalaAtual: salaAtual === kPadrao ? "todas as salas" : salaAtual
 
+    // Sala escolhida pelo usuário: volta a ser selecionada quando a lista é refeita.
+    property string salaEscolhida: kPadrao
+
     ListModel { id: salasModel }
 
-    Component.onCompleted: {
+    // A página fica viva: refaz o seletor quando a lista de salas muda.
+    function montarSalas() {
+        salasModel.clear()
         salasModel.append({ text: "Todas as salas (padrão)", value: kPadrao })
         for (let i = 0; i < salas.length; i++)
             salasModel.append({ text: salas[i], value: salas[i] })
+        let indice = comboSala.indexOfValue(salaEscolhida)
+        comboSala.currentIndex = indice >= 0 ? indice : 0
+    }
+
+    onSalasChanged: montarSalas()
+
+    Component.onCompleted: {
+        montarSalas()
         atualizarContagem()
     }
 
@@ -243,6 +256,7 @@ Item {
                 font.pixelSize: 16
 
                 onCurrentValueChanged: atualizarContagem()
+                onActivated: root.salaEscolhida = currentValue
             }
 
             Text {
@@ -367,23 +381,6 @@ Item {
 
                 onClicked: {
                     popupApagar.open()
-                }
-            }
-
-            Button {
-                text: "← Voltar para a lista"
-                flat: true
-                Layout.alignment: Qt.AlignHCenter
-
-                contentItem: Text {
-                    text: parent.text
-                    font.pixelSize: 14
-                    color: "#757575"
-                    horizontalAlignment: Text.AlignHCenter
-                }
-
-                onClicked: {
-                    stackView.pop()
                 }
             }
         }
