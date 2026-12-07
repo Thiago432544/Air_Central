@@ -11,7 +11,10 @@ Cartao {
     property string detalhe: ""
     property color corValor: Tema.texto
 
-    implicitWidth: Math.max(180, coluna.implicitWidth + 2 * Tema.espaco)
+    // Largura natural vem do rótulo e da linha do valor (não da Column, cujo
+    // rótulo acompanha a largura do cartão: evitaria laço de binding).
+    implicitWidth: Math.max(180, Math.max(textoRotulo.implicitWidth, linhaValor.implicitWidth)
+                                 + 2 * Tema.espaco)
     implicitHeight: coluna.implicitHeight + 2 * Tema.espaco
 
     Accessible.role: Accessible.StaticText
@@ -27,6 +30,7 @@ Cartao {
         spacing: 4
 
         Text {
+            id: textoRotulo
             width: parent.width
             text: indicador.rotulo.toUpperCase()
             color: Tema.textoSuave
@@ -38,6 +42,7 @@ Cartao {
         }
 
         Row {
+            id: linhaValor
             spacing: 6
 
             Text {
