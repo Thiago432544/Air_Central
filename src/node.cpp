@@ -600,6 +600,9 @@ void setup() {
   }
 
   mesh.init(MESH_PREFIX, MESH_PASSWORD, &userScheduler, MESH_PORT);
+  // A malha tem uma raiz (a ponte): a árvore se organiza em volta dela, e o
+  // WiFi.RSSI() de cada nó mede o enlace com o pai (ver docs/REDE.md).
+  mesh.setContainsRoot(true);
   mesh.setDebugMsgTypes(0);
   irsend.begin();
   mesh.onReceive(&mensagensRecebidas);

@@ -252,6 +252,10 @@ void setup() {
   
   mesh.setDebugMsgTypes(0);
   mesh.init(MESH_PREFIX, MESH_PASSWORD, MESH_PORT);
+  // A ponte é a raiz da árvore: os nós se ligam "subindo" em direção a ela, e o
+  // enlace de estação de cada nó (o do WiFi.RSSI()) passa a ser o enlace com o pai.
+  mesh.setRoot(true);
+  mesh.setContainsRoot(true);
   mesh.onReceive(&mensagemRecebidaDaMesh);
 
   // Eventos da malha, impressos como linhas {"log":...} para a central e
