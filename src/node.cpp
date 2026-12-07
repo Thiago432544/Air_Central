@@ -12,6 +12,10 @@ bool powerStatus = false;
 int temperaturaAtual = 25;
 int temperaturaAlvo = 25;
 
+int rssi = 0;
+float snr = NAN;
+bool snrDisponivel = false;
+
 // Entrega confiável (tarefa 2): "seq" do último Dispatch executado, para não
 // disparar o IR de novo quando a central reenviar a mesma mensagem.
 long ultimoSeqExecutado = -1;
@@ -27,6 +31,9 @@ Task tarefaPedirHora(30000, TASK_FOREVER, &pedirHoraSeNecessario);
 // montado a partir do MAC gravado no eFuse, igual ao que a ESP8266 devolve.
 uint32_t idDaPlaca() {
 #if defined(ESP32)
+  #include <esp_wifi.h>
+  #include <esp_idf_version.h>
+  #include <math.h>
   uint64_t mac = ESP.getEfuseMac(); // byte 0 do MAC fica no bit menos significativo
   uint32_t id = 0;
   for (int i = 0; i < 3; i++) {
@@ -105,6 +112,42 @@ void imprimirArquivosFlash() {
 // =======================================================================
 // Envio de Status para a Central
 // =======================================================================
+
+void medirRSSI(){
+  rssi = WiFi.RSSI();
+}
+
+#if defined(ESP32)
+
+volatile float ultimoSNR = NAN;
+volatile int ultimoRSSI = 0;
+
+void receberDadosWiFi(
+    void *buf,
+    wifi_promiscuous_pkt_type_t tipo
+) {
+    if (buf == nullptr) return;
+
+    wifi_promiscuous_pkt_t *pacote =
+        (wifi_promiscuous_pkt_t *)buf;
+
+    int sinal = pacote->rx_ctrl.rssi;
+    int ruido = pacote->rx_ctrl.noise_floor;
+
+    // O campo noise_floor possui unidades diferentes
+    // conforme a versão do ESP-IDF.
+#if ESP_IDF_VERSION_MAJOR < 5
+    float ruidoDBm = ruido / 4.0f;
+#else
+    float ruidoDBm = (float)ruido;
+#endif
+
+    ultimoRSSI = sinal;
+    ultimoSNR = sinal - ruidoDBm;
+}
+
+#endif
+
 void enviarStatusCentral() {
   JsonDocument docStatus;
   
@@ -112,6 +155,15 @@ void enviarStatusCentral() {
   docStatus["id"] = myID;
   docStatus["status"] = powerStatus ? "Ligado" : "Desligado";
   docStatus["temp"] = temperaturaAlvo;
+  docStatus["rssi"] = rssi;
+
+  #if defined(ESP32)
+    docStatus["rssi"] = (int)ultimoRSSI;
+    docStatus["snr"] = ultimoSNR;
+  #else
+    docStatus["rssi"] = WiFi.RSSI();
+    docStatus["snr"] = nullptr;
+  #endif
 
   String statusJSON;
   serializeJson(docStatus, statusJSON);
@@ -521,6 +573,11 @@ void setup() {
   mesh.setDebugMsgTypes(0);
   irsend.begin();
   mesh.onReceive(&mensagensRecebidas);
+
+  #if defined(ESP32)
+    esp_wifi_set_promiscuous_rx_cb(receberDadosWiFi);
+    esp_wifi_set_promiscuous(true);
+  #endif
 
   userScheduler.addTask(tarefaChecagem);
   tarefaChecagem.enable();

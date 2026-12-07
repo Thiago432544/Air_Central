@@ -11,6 +11,46 @@ bool modoLeituraIR = false;
 // manda por broadcast, como sempre fez.
 std::map<String, uint32_t> tabelaRotas;
 
+void enviarMetricasParaQt(
+    uint32_t from,
+    JsonDocument &doc
+) {
+    StaticJsonDocument<256> resposta;
+
+    resposta["command"] = "Link_Metrics";
+    resposta["nodeId"] = from;
+
+    if (doc["id"].is<String>()) {
+        resposta["id"] = doc["id"].as<String>();
+    }
+
+    if (doc["rssi"].is<int>()) {
+        resposta["rssi"] = doc["rssi"].as<int>();
+    } else {
+        resposta["rssi"] = nullptr;
+    }
+
+    if (doc["snr"].is<float>() || doc["snr"].is<int>()) {
+        resposta["snr"] = doc["snr"];
+    } else {
+        resposta["snr"] = nullptr;
+    }
+
+    if (doc["noise_floor"].is<int>()) {
+        resposta["noise_floor"] = doc["noise_floor"].as<int>();
+    } else {
+        resposta["noise_floor"] = nullptr;
+    }
+
+    if (doc["metric_source"].is<String>()) {
+        resposta["metric_source"] =
+            doc["metric_source"].as<String>();
+    }
+
+    serializeJson(resposta, Serial);
+    Serial.println();
+}
+
 // =======================================================================
 // MESH -> QT (Via Cabo)
 // =======================================================================
@@ -22,6 +62,10 @@ void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
   StaticJsonDocument<256> filtro;
   filtro["command"] = true;
   filtro["id"] = true;
+  filtro["rssi"] = true;
+  filtro["snr"] = true;
+  filtro["noise_floor"] = true;
+  filtro["metric_source"] = true;
 
   StaticJsonDocument<256> doc;
   DeserializationError erro =
@@ -42,7 +86,10 @@ void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
     }
 
     tabelaRotas[id] = from;
-  }
+  } else if (comando == "Link_Metrics") {
+
+        enviarMetricasParaQt(from, doc);
+    }
 }
 
 // =======================================================================
