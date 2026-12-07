@@ -33,6 +33,7 @@ qt_add_qml_module(appCentral_Ar_Condicionado
         src/senddata.h src/senddata.cpp
         src/savedata.h src/savedata.cpp
         src/estadomalha.h src/estadomalha.cpp
+        src/pacotessinc.h src/pacotessinc.cpp
 )
 
 # 3. Propriedades do executável
@@ -65,6 +66,9 @@ enable_testing()
 qt_add_executable(tst_estadomalha tests/tst_estadomalha.cpp src/estadomalha.cpp)
 target_link_libraries(tst_estadomalha PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_estadomalha COMMAND tst_estadomalha)
+qt_add_executable(tst_pacotessinc tests/tst_pacotessinc.cpp src/pacotessinc.cpp)
+target_link_libraries(tst_pacotessinc PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tst_pacotessinc COMMAND tst_pacotessinc)
 
 # 6. Instalação
 include(GNUInstallDirs)

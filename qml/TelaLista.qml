@@ -729,7 +729,15 @@ Item {
             onClicked: {
                 console.log("Iniciando envio dos horários programados...")
                 if (typeof sendData !== "undefined") {
-                    sendData.sinc_esp_data()
+                    // Os códigos IR vão para as salas com placa na malha (ou, sem
+                    // topologia, para todas as da lista), tenham agendamento ou não.
+                    let salas = []
+                    if (typeof estadoMalha !== "undefined" && estadoMalha.temTopologia) {
+                        salas = estadoMalha.salasConectadas
+                    } else {
+                        for (let i = 0; i < modeloLista.count; i++) salas.push(modeloLista.get(i).name)
+                    }
+                    sendData.sinc_esp_data(salas)
                 }
             }
         }

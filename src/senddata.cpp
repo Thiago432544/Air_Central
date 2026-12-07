@@ -1,4 +1,5 @@
 #include "senddata.h"
+#include "pacotessinc.h"
 
 SendData::SendData(QSerialPort *portaSerial, QObject *parent)
     : QObject(parent), serial(portaSerial)
@@ -238,7 +239,7 @@ void SendData::on_ack(QString de, int seq)
     emit deliveryConfirmed(id, rotulo, rtt);
 }
 
-void SendData::sinc_esp_data()
+void SendData::sinc_esp_data(const QStringList &salas)
 {
     filaDeMensagens.clear();
 
@@ -253,78 +254,22 @@ void SendData::sinc_esp_data()
     QFile fileAgendamentos("agendamentos.json");
     QFile fileCodes("codes.json");
 
-    if (fileAgendamentos.open(QIODevice::ReadOnly) && fileCodes.open(QIODevice::ReadOnly)) {
-
-        QJsonObject rootAgendamentos = QJsonDocument::fromJson(fileAgendamentos.readAll()).object();
-        QJsonObject objCodes = QJsonDocument::fromJson(fileCodes.readAll()).object();
-
+    // Sem agendamentos.json a sincronização continua: os códigos ainda vão
+    // para as salas da lista.
+    QJsonObject rootAgendamentos;
+    if (fileAgendamentos.open(QIODevice::ReadOnly)) {
+        rootAgendamentos = QJsonDocument::fromJson(fileAgendamentos.readAll()).object();
         fileAgendamentos.close();
+    }
+
+    if (fileCodes.open(QIODevice::ReadOnly)) {
+        const QJsonObject objCodes = QJsonDocument::fromJson(fileCodes.readAll()).object();
         fileCodes.close();
 
-        for (auto it = rootAgendamentos.begin(); it != rootAgendamentos.end(); ++it) {
-            QString idEsp = it.key();
-            QJsonArray rotinas = it.value().toArray();
-
-            // Manda a ESP limpar a memória antes de receber os dados novos
-            QJsonObject cmdClear;
-            cmdClear["command"] = "Clear_Memory";
-            cmdClear["id"] = idEsp;
-            filaDeMensagens.enqueue(cmdClear);
-
-            // =========================================================
-            // NOVA LÓGICA: Envia TODOS os códigos disponíveis no sistema
-            // para a Flash do ESP, garantindo o funcionamento manual.
-            // =========================================================
-            for (auto itCode = objCodes.begin(); itCode != objCodes.end(); ++itCode) {
-                QString nomeCodigo = itCode.key();
-                QJsonArray rawArray = itCode.value().toArray();
-
-                if (!rawArray.isEmpty()) {
-                    QJsonObject cmdCode;
-                    cmdCode["command"] = "Add_Code";
-                    cmdCode["id"] = idEsp;
-                    cmdCode["name"] = nomeCodigo;
-
-                    // Pega o último código gravado
-                    cmdCode["raw"] = rawArray.last().toString();
-
-                    filaDeMensagens.enqueue(cmdCode);
-                }
-            }
-
-            // =========================================================
-            // Envia apenas os horários dos agendamentos
-            // =========================================================
-            for (int i = 0; i < rotinas.size(); ++i) {
-                QJsonObject rotina = rotinas[i].toObject();
-
-                QString acao = rotina["acao"].toString();
-                QString temp = rotina["temp"].toString();
-                QString nomeCodigo = (acao == "Ligar" && temp != "--") ? temp : acao;
-
-                QString diaStr = rotina["dia"].toString();
-                int diaNumero = 0;
-
-                if (diaStr == "Dom") diaNumero = 0;
-                else if (diaStr == "Seg") diaNumero = 1;
-                else if (diaStr == "Ter") diaNumero = 2;
-                else if (diaStr == "Qua") diaNumero = 3;
-                else if (diaStr == "Qui") diaNumero = 4;
-                else if (diaStr == "Sex") diaNumero = 5;
-                else if (diaStr == "Sab") diaNumero = 6;
-
-                QJsonObject cmdSchedule;
-                cmdSchedule["command"] = "Add_Schedule";
-                cmdSchedule["id"] = idEsp;
-                cmdSchedule["dia"] = diaNumero;
-                cmdSchedule["hora"] = rotina["hora"].toString();
-                cmdSchedule["code"] = nomeCodigo;
-
-                filaDeMensagens.enqueue(cmdSchedule);
-            }
-        }
+        for (const QJsonObject &pacote : montarPacotesSinc(rootAgendamentos, objCodes, salas))
+            filaDeMensagens.enqueue(pacote);
     } else {
-        qDebug() << "Aviso: Não foi possível ler agendamentos.json ou codes.json";
+        qDebug() << "Aviso: Não foi possível ler codes.json";
     }
 
     // ---------------------------------------------------------

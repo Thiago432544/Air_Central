@@ -29,7 +29,8 @@ public:
     // Envio com confirmação (tarefa 2): numera a mensagem com "seq" e a envia.
     void send_reliable(QJsonObject jsonCommand);
 
-    Q_INVOKABLE void sinc_esp_data();
+    // salas: as salas da lista; recebem os códigos IR mesmo sem agendamento.
+    Q_INVOKABLE void sinc_esp_data(const QStringList &salas);
     Q_INVOKABLE void send_time();
     Q_INVOKABLE void send_command_status(QString idEsp, QString status);
     Q_INVOKABLE void send_command_temp(QString idEsp, QString temperatura);
