@@ -17,8 +17,16 @@ Rectangle {
     property bool conectada: false
     property string portaConectada: ""
 
+    // A ponte não conseguiu abrir a porta (ocupada, inexistente...). O Main mostra o aviso.
+    signal falhaAoConectar(string porta)
+
+    // Relê as portas do sistema e mantém a escolhida (pelo nome) se ela ainda existe.
     function atualizarPortas() {
-        if (typeof receiveData !== "undefined") comboPorta.model = receiveData.list_ports()
+        if (typeof receiveData === "undefined") return
+        let escolhida = comboPorta.currentText
+        comboPorta.model = receiveData.list_ports()
+        let i = comboPorta.model.indexOf(escolhida)
+        if (i >= 0) comboPorta.currentIndex = i
     }
 
     implicitWidth: 220
@@ -41,8 +49,14 @@ Rectangle {
         function onConexaoMudou(aberta) {
             barra.conectada = aberta
             if (!aberta)
-                comboPorta.model = receiveData.list_ports()
+                barra.atualizarPortas()
         }
+    }
+
+    // A lista é refeita toda vez que o seletor abre (cabo religado, placa ligada depois).
+    Connections {
+        target: comboPorta.popup
+        function onAboutToShow() { barra.atualizarPortas() }
     }
 
     ColumnLayout {
@@ -125,7 +139,10 @@ Rectangle {
                 var porta = comboPorta.currentText.trim()
                 if (porta === "" || typeof receiveData === "undefined") return
                 barra.portaConectada = porta
-                receiveData.conectar(porta)   // o rótulo é atualizado por conexaoMudou
+                let eraConectada = barra.conectada
+                let abriu = receiveData.conectar(porta)   // o rótulo é atualizado por conexaoMudou
+                if (!abriu && !eraConectada)
+                    barra.falhaAoConectar(porta)
             }
         }
 

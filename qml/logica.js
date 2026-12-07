@@ -97,6 +97,12 @@ function listarTodas(regrasPorSala, salasDaLista) {
     return saida
 }
 
+// Milissegundos até a próxima virada de minuto (com uma folga de 200 ms para o
+// timer nunca acordar antes dela). Sempre entre 200 e 60200.
+function msAteProximoMinuto(agoraMs) {
+    return 60000 - (agoraMs % 60000) + 200
+}
+
 function contarNaMalha(nomesDaLista, salasConectadas) {
     var conectadas = salasConectadas || []
     var n = 0

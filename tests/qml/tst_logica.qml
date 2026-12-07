@@ -69,6 +69,17 @@ TestCase {
         compare(l[0].foraDaLista, false)
     }
 
+    function test_msAteProximoMinuto() {
+        // 20:48:15.000 -> faltam 45 s (+200 ms de folga)
+        var t = new Date(2026, 11, 6, 20, 48, 15, 0).getTime()
+        compare(Logica.msAteProximoMinuto(t) % 60000, 45200)
+        // exatamente na virada: um minuto cheio (+folga)
+        var v = new Date(2026, 11, 6, 20, 48, 0, 0).getTime()
+        compare(Logica.msAteProximoMinuto(v) % 60000, 200)
+        verify(Logica.msAteProximoMinuto(t + 44999) < 60201)
+        verify(Logica.msAteProximoMinuto(t + 44999) >= 200)
+    }
+
     function test_contadores() {
         compare(Logica.contarNaMalha(["CI102", "CI103", "AUD"], ["CI102", "CI103"]), 2)
         compare(Logica.contarLigadas(["Ligado", "Desligado", "Ligado"]), 2)
