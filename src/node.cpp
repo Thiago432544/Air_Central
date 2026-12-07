@@ -134,12 +134,10 @@ void receberDadosWiFi(void *buf, wifi_promiscuous_pkt_type_t tipo) {
   wifi_promiscuous_pkt_t *pacote = (wifi_promiscuous_pkt_t *)buf;
   int ruido = pacote->rx_ctrl.noise_floor;
 
-  // O campo noise_floor muda de unidade conforme a versão do ESP-IDF.
-#if ESP_IDF_VERSION_MAJOR < 5
-  pisoRuidoDBm = ruido / 4.0f;
-#else
-  pisoRuidoDBm = (float)ruido;
-#endif
+  // No core Arduino 2.x (ESP-IDF 4.4) o noise_floor já vem em dBm (~ -93 na
+  // bancada): dividir por 4 dava -23 e um SNR de 2 dB com RSSI de -21. Só
+  // aceita valores plausíveis de piso de ruído.
+  if (ruido >= -110 && ruido <= -60) pisoRuidoDBm = (float)ruido;
 }
 
 bool lerSnr(int rssi, float &snr) {
