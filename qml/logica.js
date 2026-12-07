@@ -150,3 +150,13 @@ function textoSnr(snr) {
         return ""
     return "SNR " + Math.round(snr) + " dB"
 }
+
+// Cor da linha de um enlace CONECTADO: a faixa do RSSI; sem medida,
+// "semMedida" (cinza) quando algum nó da malha tem RSSI, ou "padrao" (o verde
+// de antes) quando nenhum tem (ponte antiga, sem o mapa "rssi").
+function tipoEnlace(rssi, haRssiNaMalha) {
+    var f = faixaRssi(rssi)
+    if (f !== "")
+        return f
+    return haRssiNaMalha ? "semMedida" : "padrao"
+}

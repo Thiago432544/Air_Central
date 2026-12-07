@@ -122,4 +122,17 @@ TestCase {
         compare(Logica.textoSnr(null), "")
         compare(Logica.textoSnr("24"), "")
     }
+
+    // Cor da linha de um enlace conectado: a faixa; sem medida, cinza quando
+    // outros nós têm RSSI e o verde de hoje quando ninguém tem (ponte antiga).
+    function test_tipoEnlace() {
+        compare(Logica.tipoEnlace(-50, true), "excelente")
+        compare(Logica.tipoEnlace(-60, true), "bom")
+        compare(Logica.tipoEnlace(-75, true), "fraco")
+        compare(Logica.tipoEnlace(-90, true), "limite")
+        compare(Logica.tipoEnlace(0, true), "semMedida")
+        compare(Logica.tipoEnlace(undefined, true), "semMedida")
+        compare(Logica.tipoEnlace(0, false), "padrao")
+        compare(Logica.tipoEnlace(undefined, false), "padrao")
+    }
 }

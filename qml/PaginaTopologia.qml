@@ -510,14 +510,21 @@ Item {
                     onCorBomChanged: requestPaint()
                     onCorFracoChanged: requestPaint()
                     onCorLimiteChanged: requestPaint()
+                    readonly property color corSemMedida: Tema.sinalSemMedida
+                    onCorSemMedidaChanged: requestPaint()
+                    // Chegou/sumiu o primeiro RSSI: as linhas sem medida trocam de cor.
+                    readonly property bool haRssi: pagina.temRssiNaMalha
+                    onHaRssiChanged: requestPaint()
 
-                    // Enlace conectado: cor da faixa do RSSI do filho (o valor
-                    // descreve o enlace dele com o pai); sem valor, a cor de hoje.
-                    function corEnlace(faixa) {
-                        if (faixa === "excelente") return corExcelente
-                        if (faixa === "bom") return corBom
-                        if (faixa === "fraco") return corFraco
-                        if (faixa === "limite") return corLimite
+                    // Enlace conectado (Logica.tipoEnlace): cor da faixa do RSSI do
+                    // filho (o valor descreve o enlace dele com o pai); sem medida,
+                    // cinza se outros nós têm RSSI, ou a cor de antes se nenhum tem.
+                    function corEnlace(tipo) {
+                        if (tipo === "excelente") return corExcelente
+                        if (tipo === "bom") return corBom
+                        if (tipo === "fraco") return corFraco
+                        if (tipo === "limite") return corLimite
+                        if (tipo === "semMedida") return corSemMedida
                         return corConectado
                     }
 
@@ -551,12 +558,13 @@ Item {
                             var alfa = Math.min(pai.opacity, filho.opacity) * Math.min(1, filho.scale)
                             if (alfa <= 0.01) continue
 
-                            var faixa = (filho.conectado && filho.temRssi) ? Logica.faixaRssi(filho.rssi) : ""
+                            var tipo = Logica.tipoEnlace(filho.temRssi ? filho.rssi : 0, linhas.haRssi)
+                            var medido = tipo !== "semMedida" && tipo !== "padrao"
 
                             ctx.save()
                             ctx.globalAlpha = filho.conectado ? alfa : alfa * 0.55
-                            ctx.strokeStyle = filho.conectado ? linhas.corEnlace(faixa) : linhas.corDesconectado
-                            ctx.lineWidth = !filho.conectado ? 2 : (faixa !== "" ? 4 : 3)
+                            ctx.strokeStyle = filho.conectado ? linhas.corEnlace(tipo) : linhas.corDesconectado
+                            ctx.lineWidth = !filho.conectado ? 2 : (medido ? 4 : 3)
                             if (!filho.conectado)
                                 ctx.setLineDash([6, 5])
                             ctx.beginPath()

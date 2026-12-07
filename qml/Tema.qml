@@ -46,6 +46,7 @@ QtObject {
     readonly property color sinalBom:           escuro ? "#a3e635" : "#65a30d"
     readonly property color sinalFraco:         escuro ? "#f59e0b" : "#d97706"
     readonly property color sinalLimite:        escuro ? "#ef4444" : "#dc2626"
+    readonly property color sinalSemMedida:     escuro ? "#64748b" : "#94a3b8"   // enlace conectado ainda sem RSSI (quando outros têm)
 
     readonly property color barraLateral:       escuro ? "#070c17" : "#0f172a"
     readonly property color barraLateralTexto:  escuro ? "#94a3b8" : "#cbd5e1"
