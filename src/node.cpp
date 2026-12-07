@@ -12,6 +12,11 @@ bool powerStatus = false;
 int temperaturaAtual = 25;
 int temperaturaAlvo = 25;
 
+// Medição do enlace (RSSI/SNR): nodeId da ponte, aprendido de quem repassa as
+// mensagens da central, e a tarefa que manda a medida para ela a cada 10 s.
+uint32_t nodeIdPonte = 0;
+Task tarefaMetricas(10000, TASK_FOREVER, &enviarMetricasEnlace);
+
 // Entrega confiável (tarefa 2): "seq" do último Dispatch executado, para não
 // disparar o IR de novo quando a central reenviar a mesma mensagem.
 long ultimoSeqExecutado = -1;
@@ -105,6 +110,73 @@ void imprimirArquivosFlash() {
 // =======================================================================
 // Envio de Status para a Central
 // =======================================================================
+
+// =======================================================================
+// Medição do enlace: RSSI e SNR
+// =======================================================================
+// RSSI = WiFi.RSSI(): sinal do enlace de estação, isto é, do nó com o "pai"
+// dele na árvore da malha. Sem estação conectada não há medida.
+bool lerRssi(int &rssi) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  rssi = WiFi.RSSI();
+  return rssi >= -100 && rssi <= -1;
+}
+
+#if defined(ESP32)
+// SNR (só na ESP32): o rádio informa o piso de ruído do canal em cada quadro
+// recebido. O modo promíscuo fica só com quadros de gerência (beacons, que
+// chegam a cada ~100 ms) para o callback custar pouco. SNR = RSSI do enlace -
+// piso de ruído. A ESP8266 não informa o ruído, então lá não há SNR.
+volatile float pisoRuidoDBm = NAN;
+
+void receberDadosWiFi(void *buf, wifi_promiscuous_pkt_type_t tipo) {
+  if (buf == nullptr) return;
+  wifi_promiscuous_pkt_t *pacote = (wifi_promiscuous_pkt_t *)buf;
+  int ruido = pacote->rx_ctrl.noise_floor;
+
+  // O campo noise_floor muda de unidade conforme a versão do ESP-IDF.
+#if ESP_IDF_VERSION_MAJOR < 5
+  pisoRuidoDBm = ruido / 4.0f;
+#else
+  pisoRuidoDBm = (float)ruido;
+#endif
+}
+
+bool lerSnr(int rssi, float &snr) {
+  float ruido = pisoRuidoDBm;
+  if (isnan(ruido) || ruido >= 0) return false;
+  snr = rssi - ruido;
+  return true;
+}
+#endif
+
+// Coloca "rssi" (e "snr" na ESP32) na mensagem, se houver medida válida.
+void anexarMetricas(JsonDocument &doc) {
+  int rssi;
+  if (!lerRssi(rssi)) return;
+  doc["rssi"] = rssi;
+#if defined(ESP32)
+  float snr;
+  if (lerSnr(rssi, snr)) doc["snr"] = roundf(snr * 10) / 10;
+#endif
+}
+
+// A cada 10 s: {"command":"Link_Metrics","id":"CI102","rssi":-61[,"snr":24.5]}
+// por sendSingle para a ponte, que guarda a medida e a manda na Topologia.
+void enviarMetricasEnlace() {
+  if (nodeIdPonte == 0) return;
+
+  JsonDocument doc;
+  doc["command"] = "Link_Metrics";
+  doc["id"] = myID;
+  anexarMetricas(doc);
+  if (!doc["rssi"].is<int>()) return;
+
+  String json;
+  serializeJson(doc, json);
+  mesh.sendSingle(nodeIdPonte, json);
+}
+
 void enviarStatusCentral() {
   JsonDocument docStatus;
   
@@ -112,6 +184,7 @@ void enviarStatusCentral() {
   docStatus["id"] = myID;
   docStatus["status"] = powerStatus ? "Ligado" : "Desligado";
   docStatus["temp"] = temperaturaAlvo;
+  anexarMetricas(docStatus);
 
   String statusJSON;
   serializeJson(docStatus, statusJSON);
@@ -139,6 +212,14 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
 
   String command = docBasico["command"];
 
+  // Tudo o que vem da central passa pela ponte: quem repassou é a ponte. As
+  // mensagens que os outros nós mandam (por broadcast) não contam.
+  if (command != "status_update" && command != "Need_Time" &&
+      command != "Resposta_ID" && command != "Link_Metrics" &&
+      command != "Ack" && command != "Pong" && command.length() > 0) {
+    nodeIdPonte = nodeId_de_quem_enviou;
+  }
+
   // --- TRATAMENTO: PING (medição da malha, tarefa 3) ---
   // Fica logo no começo e responde na hora: qualquer atraso aqui (Serial.print,
   // outro processamento) entraria no RTT medido.
@@ -147,6 +228,7 @@ void mensagensRecebidas(uint32_t nodeId_de_quem_enviou, String &msg) {
     docPong["command"] = "Pong";
     docPong["de"]      = myID;
     docPong["seq"]     = docBasico["seq"];
+    anexarMetricas(docPong);
     String pongJSON;
     serializeJson(docPong, pongJSON);
     mesh.sendSingle(nodeId_de_quem_enviou, pongJSON);
@@ -521,6 +603,16 @@ void setup() {
   mesh.setDebugMsgTypes(0);
   irsend.begin();
   mesh.onReceive(&mensagensRecebidas);
+
+#if defined(ESP32)
+  wifi_promiscuous_filter_t filtroPromiscuo = { .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT };
+  esp_wifi_set_promiscuous_filter(&filtroPromiscuo);
+  esp_wifi_set_promiscuous_rx_cb(receberDadosWiFi);
+  esp_wifi_set_promiscuous(true);
+#endif
+
+  userScheduler.addTask(tarefaMetricas);
+  tarefaMetricas.enable();
 
   userScheduler.addTask(tarefaChecagem);
   tarefaChecagem.enable();

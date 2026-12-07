@@ -42,13 +42,32 @@ conhece, e mensagens sem `seq` continuam funcionando (só não têm confirmaçã
 | `Ping` | central → nó | `{"command":"Ping","id":"LAB-01","seq":7}` |
 | `Pong` | nó → central | `{"command":"Pong","de":"LAB-01","seq":7}` |
 | `Topologia` | central → ponte | `{"command":"Topologia"}` |
-| `Topologia` | ponte → central | `{"command":"Topologia","t":123456,"nos":5,"arvore":{...},"nomes":{"440463933":"CI102"}}` |
+| `Topologia` | ponte → central | `{"command":"Topologia","t":123456,"nos":5,"arvore":{...},"nomes":{"440463933":"CI102"},"rssi":{"440463933":-61},"snr":{"440463933":24.5}}` |
+| `Link_Metrics` | nó → ponte | `{"command":"Link_Metrics","id":"CI102","rssi":-61,"snr":24.5}` |
 
 Na resposta da `Topologia`, `t` é o `millis()` da ponte, `nos` é quantos nós
 ela enxerga na malha (sem contar ela mesma) e `arvore` é o
 `mesh.subConnectionJson()` da painlessMesh. `nomes` leva nodeId (em texto
 decimal) -> nome da sala de tudo o que a ponte já aprendeu (`{}` se nada); ela
 aprende o nome pelo `Resposta_ID`, `status_update` e `Need_Time` de cada nó.
+
+## RSSI e SNR do enlace
+
+Cada nó mede o **RSSI** do seu enlace de estação, isto é, do enlace com o nó
+"pai" dele na árvore da malha (`WiFi.RSSI()`, em dBm; só com a estação
+conectada e entre -100 e -1). Na ESP32 também sai o **SNR** estimado: RSSI do
+enlace menos o piso de ruído que o rádio informa nos beacons (modo promíscuo
+filtrado para quadros de gerência). A ESP8266 não informa o ruído, então não
+manda `snr`.
+
+- A cada 10 s o nó manda `Link_Metrics` por `sendSingle` para a ponte (o nodeId
+  da ponte é quem repassou a última mensagem da central). O campo `rssi` (e
+  `snr`) também vai no `status_update` e no `Pong`.
+- A ponte guarda a última medida de cada nodeId e a manda nos campos `rssi` e
+  `snr` da `Topologia` (chave = nodeId em texto). Medida com mais de 60 s sai;
+  nó que cai é apagado.
+- Faixas usadas na central: ≥ -55 excelente, ≥ -67 bom, ≥ -80 fraco, abaixo
+  disso limite.
 
 ## Eventos da ponte
 

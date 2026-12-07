@@ -10,6 +10,11 @@
 #include <vector>
 #include <LittleFS.h>
 #include <new>
+#include <math.h>
+#if defined(ESP32)
+#include <esp_wifi.h>
+#include <esp_idf_version.h>
+#endif
 
 // ==========================================
 // Configurações da Rede Mesh
@@ -42,6 +47,8 @@ void dispararStringRaw(const char* rawStr);
 void pedirHoraSeNecessario();
 void carregarAgendamentos();
 void responderAck(uint32_t para, long seq);
+void enviarMetricasEnlace();
+void anexarMetricas(JsonDocument &doc);
 uint32_t idDaPlaca();
 std::vector<String> listarArquivosFlash();
 

@@ -11,6 +11,31 @@ bool modoLeituraIR = false;
 // manda por broadcast, como sempre fez.
 std::map<String, uint32_t> tabelaRotas;
 
+// Última medida de enlace de cada nó (nodeId -> RSSI/SNR), vinda das próprias
+// mensagens do nó. Sai no campo "rssi"/"snr" da Topologia; medida com mais de
+// 60 s não sai (o nó parou de mandar), e nó que cai é apagado.
+struct MetricaEnlace {
+  int rssi;
+  float snr;
+  bool temSnr;
+  unsigned long em;
+};
+std::map<uint32_t, MetricaEnlace> metricasPorNo;
+const unsigned long VALIDADE_METRICA_MS = 60000;
+
+void registrarMetricas(uint32_t from, JsonDocument &doc) {
+  if (!doc["rssi"].is<int>()) return;
+  int rssi = doc["rssi"].as<int>();
+  if (rssi < -100 || rssi > -1) return;
+
+  MetricaEnlace m;
+  m.rssi = rssi;
+  m.temSnr = doc["snr"].is<float>() || doc["snr"].is<int>();
+  m.snr = m.temSnr ? doc["snr"].as<float>() : 0;
+  m.em = millis();
+  metricasPorNo[from] = m;
+}
+
 // =======================================================================
 // MESH -> QT (Via Cabo)
 // =======================================================================
@@ -37,6 +62,8 @@ void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
   StaticJsonDocument<256> filtro;
   filtro["command"] = true;
   filtro["id"] = true;
+  filtro["rssi"] = true;
+  filtro["snr"] = true;
 
   StaticJsonDocument<256> doc;
   DeserializationError erro =
@@ -46,9 +73,14 @@ void mensagemRecebidaDaMesh(uint32_t from, String &msg) {
   // Estas mensagens carregam o nome da sala no campo "id".
   String comando = doc["command"].as<String>();
   if (comando == "Resposta_ID" || comando == "status_update" ||
-      comando == "Need_Time") {
+      comando == "Need_Time" || comando == "Link_Metrics") {
     aprenderRota(doc["id"].as<String>(), from);
   }
+
+  // RSSI/SNR: qualquer mensagem que traga o campo (Link_Metrics periódica,
+  // status_update, Pong) atualiza a medida daquele nó. A linha original já foi
+  // para a central acima; a medida guardada sai na resposta da Topologia.
+  registrarMetricas(from, doc);
 }
 
 // =======================================================================
@@ -75,7 +107,8 @@ void encaminharParaMalha(const String &mensagem, const String &destino) {
 // Topologia da malha (usada pela tarefa 3)
 // =======================================================================
 // Imprime numa linha só:
-// {"command":"Topologia","t":<millis>,"nos":N,"arvore":{...},"nomes":{"<nodeId>":"<sala>"}}
+// {"command":"Topologia","t":<millis>,"nos":N,"arvore":{...},"nomes":{"<nodeId>":"<sala>"},
+//  "rssi":{"<nodeId>":<dBm>},"snr":{"<nodeId>":<dB>}}
 // "nos" = quantos nós a ponte enxerga (sem contar ela mesma), "arvore" = a
 // árvore de conexões que a própria painlessMesh monta e "nomes" = nodeId -> sala
 // de tudo o que a tabela de rotas já aprendeu ({} se nada).
@@ -94,6 +127,29 @@ void imprimirTopologia() {
   }
   Serial.print(",\"nomes\":");
   serializeJson(nomes, Serial);
+
+  // "rssi"/"snr": nodeId -> última medida do enlace do nó com o pai dele.
+  // Medida velha (o nó parou de mandar) sai da tabela aqui mesmo.
+  JsonDocument rssi;
+  JsonObject objRssi = rssi.to<JsonObject>();
+  JsonDocument snr;
+  JsonObject objSnr = snr.to<JsonObject>();
+  const unsigned long agora = millis();
+  for (auto it = metricasPorNo.begin(); it != metricasPorNo.end();) {
+    if (agora - it->second.em > VALIDADE_METRICA_MS) {
+      it = metricasPorNo.erase(it);
+      continue;
+    }
+    objRssi[String(it->first)] = it->second.rssi;
+    if (it->second.temSnr) {
+      objSnr[String(it->first)] = roundf(it->second.snr * 10) / 10;
+    }
+    ++it;
+  }
+  Serial.print(",\"rssi\":");
+  serializeJson(rssi, Serial);
+  Serial.print(",\"snr\":");
+  serializeJson(snr, Serial);
   Serial.println("}");
 }
 
@@ -205,6 +261,7 @@ void setup() {
   });
   mesh.onDroppedConnection([](uint32_t nodeId) {
     Serial.printf("{\"log\":\"conexao_perdida\",\"t\":%lu,\"no\":%u}\n", millis(), nodeId);
+    metricasPorNo.erase(nodeId);
   });
   mesh.onChangedConnections([]() {
     Serial.printf("{\"log\":\"topologia_mudou\",\"t\":%lu,\"nos\":%u}\n", millis(), mesh.getNodeList().size());
