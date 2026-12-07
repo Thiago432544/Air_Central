@@ -98,6 +98,12 @@ QVariantList EstadoMalha::nos() const
         m["nivel"] = n.nivel;
         m["conectado"] = itens.at(i).conectado;
         m["ponte"] = ponte;
+        // RSSI do enlace com o pai: só para nó conectado que não é a ponte.
+        // Sem valor: temRssi falso e rssi 0 (RSSI válido vai de -100 a -1).
+        const auto r = m_rssi.constFind(n.id);
+        const bool temRssi = itens.at(i).conectado && !ponte && r != m_rssi.constEnd();
+        m["temRssi"] = temRssi;
+        m["rssi"] = temRssi ? *r : 0;
         lista.append(m);
     }
     return lista;
@@ -158,6 +164,20 @@ void EstadoMalha::receberTopologia(const QJsonObject &obj, qint64 agoraMs)
         const QString nome = it.value().toString();
         if (!nome.isEmpty())
             m_nomes.insert(it.key(), nome);
+    }
+
+    // RSSI de cada enlace (formato v1.1; ponte antiga não manda: fica tudo sem
+    // valor). Chave = nodeId decimal; valor fora de -100..-1 é descartado.
+    m_rssi.clear();
+    const QJsonObject rssi = obj.value("rssi").toObject();
+    for (auto it = rssi.begin(); it != rssi.end(); ++it) {
+        const quint64 idNum = it.key().toULongLong();
+        if (idNum == 0 || !it.value().isDouble())
+            continue;
+        const double v = it.value().toDouble();
+        if (v <= -100.5 || v >= -0.5)
+            continue;
+        m_rssi.insert(QString::number(idNum), qRound(v));
     }
 
     m_nos = novos;
@@ -262,6 +282,7 @@ void EstadoMalha::limpar()
     m_nos.clear();
     m_fantasmas.clear();
     m_quedas.clear();
+    m_rssi.clear();
     m_temTopologia = false;
     emit mudou();
 }

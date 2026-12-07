@@ -79,6 +79,9 @@ private:
     qint64 m_seq = 0;         // contador crescente dos itens do histórico
 
     QHash<QString, QString> m_nomes; // nodeId -> nome da sala (sobrevive a limpar)
+    // nodeId -> RSSI (dBm, -100..-1) do enlace do nó com o pai, do mapa "rssi"
+    // da última Topologia (trocado inteiro a cada uma; vazio em ponte antiga).
+    QHash<QString, int> m_rssi;
     bool m_temTopologia = false;
     qint64 m_ultimaAtualizacaoMs = 0;
     bool m_jaPediuIds = false;

@@ -341,6 +341,142 @@ private slots:
         QCOMPARE(campo(m, "nodeId"), (QStringList{"1", "20", "30"}));
         QCOMPARE(campo(m, "pai"), (QStringList{"", "1", "1"}));
     }
+
+    // ---- RSSI de cada enlace (mapa "rssi" da Topologia, formato v1.1) ----
+
+private:
+    // "rssi" do nó, ou "sem" quando não tem valor (temRssi falso e rssi 0).
+    static QString rssiDe(EstadoMalha &m, const QString &id)
+    {
+        const QVariantMap n = achaNo(m, id);
+        if (n.isEmpty())
+            return QStringLiteral("ausente");
+        if (!n.contains("temRssi") || !n.contains("rssi"))
+            return QStringLiteral("sem campos");
+        if (!n.value("temRssi").toBool())
+            return n.value("rssi").toInt() == 0 ? QStringLiteral("sem") : QStringLiteral("inconsistente");
+        return QString::number(n.value("rssi").toInt());
+    }
+
+private slots:
+    void rssiDoMapaViraCampoDoNo()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":30,"subs":[{"nodeId":40}]},{"nodeId":20}]},)"
+                                R"("nomes":{"20":"A","30":"B","40":"C"},"rssi":{"20":-58,"40":-71}})"), 0);
+        QCOMPARE(rssiDe(m, "20"), QString("-58"));
+        QCOMPARE(rssiDe(m, "30"), QString("sem"));
+        QCOMPARE(rssiDe(m, "40"), QString("-71"));
+        QCOMPARE(rssiDe(m, "1"), QString("sem"));
+    }
+
+    void topologiaSemRssiFicaSemValor()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(kArvore), 0);
+        for (const char *id : {"1", "20", "30", "40"})
+            QCOMPARE(rssiDe(m, id), QString("sem"));
+        // Resto igual ao de hoje.
+        QCOMPARE(campo(m, "nodeId"), (QStringList{"1", "20", "30", "40"}));
+        QCOMPARE(campo(m, "nome"), (QStringList{"Ponte", "A", "B", "C"}));
+    }
+
+    void rssiDeNoDesconhecidoIgnorado()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"rssi":{"999":-60,"20":-50}})"), 0);
+        QCOMPARE(m.nos().size(), 2);
+        QCOMPARE(rssiDe(m, "999"), QString("ausente"));
+        QCOMPARE(rssiDe(m, "20"), QString("-50"));
+        // O nó aparece depois, mas sem valor nessa Topologia: continua sem.
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":999}]},"rssi":{"20":-50}})"), 3000);
+        QCOMPARE(rssiDe(m, "999"), QString("sem"));
+    }
+
+    void rssiQueSomeVoltaASemValor()
+    {
+        EstadoMalha m;
+        const QString arv = R"("arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30}]})";
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"20":-58,"30":-81}})"), 0);
+        QCOMPARE(rssiDe(m, "20"), QString("-58"));
+        QCOMPARE(rssiDe(m, "30"), QString("-81"));
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"30":-79}})"), 3000);
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+        QCOMPARE(rssiDe(m, "30"), QString("-79"));
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{}})"), 6000);
+        QCOMPARE(rssiDe(m, "30"), QString("sem"));
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"20":-60}})"), 9000);
+        m.receberTopologia(topo("{" + arv + "}"), 12000); // ponte antiga: sem o campo
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+    }
+
+    void fantasmaNaoMostraRssi()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30}]},"rssi":{"20":-60,"30":-65}})"), 0);
+        // 20 caiu, mas a ponte ainda guarda o valor dele (até 60 s).
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":30}]},"rssi":{"20":-60,"30":-65}})"), 1000);
+        const QVariantMap f = achaNo(m, "20");
+        QVERIFY(!f.isEmpty());
+        QVERIFY(!f.value("conectado").toBool());
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+        QCOMPARE(rssiDe(m, "30"), QString("-65"));
+    }
+
+    void rssiDaPonteIgnorado()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"rssi":{"1":-40,"20":-45}})"), 0);
+        QCOMPARE(rssiDe(m, "1"), QString("sem"));
+        QCOMPARE(rssiDe(m, "20"), QString("-45"));
+    }
+
+    void rssiInvalidoIgnorado()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20},{"nodeId":30},{"nodeId":40},)"
+                                R"({"nodeId":50},{"nodeId":60},{"nodeId":70},{"nodeId":80}]},)"
+                                R"("rssi":{"20":"-60","30":0,"40":5,"50":-101,"60":-100,"70":-1,"80":-61.6}})"), 0);
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+        QCOMPARE(rssiDe(m, "30"), QString("sem"));
+        QCOMPARE(rssiDe(m, "40"), QString("sem"));
+        QCOMPARE(rssiDe(m, "50"), QString("sem"));
+        QCOMPARE(rssiDe(m, "60"), QString("-100"));
+        QCOMPARE(rssiDe(m, "70"), QString("-1"));
+        QCOMPARE(rssiDe(m, "80"), QString("-62"));
+
+        // "rssi" que não é objeto: como se não viesse.
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"rssi":[-60]})"), 3000);
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+    }
+
+    void rssiComNodeIdGrande()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":3054896521}]},"rssi":{"3054896521":-72}})"), 0);
+        QCOMPARE(rssiDe(m, "3054896521"), QString("-72"));
+    }
+
+    void rssiNovoAvisaMudou()
+    {
+        EstadoMalha m;
+        const QString arv = R"("arvore":{"nodeId":1,"subs":[{"nodeId":20}]})";
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"20":-60}})"), 0);
+        QSignalSpy spy(&m, &EstadoMalha::mudou);
+        m.receberTopologia(topo("{" + arv + R"(,"rssi":{"20":-75}})"), 3000);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(rssiDe(m, "20"), QString("-75"));
+    }
+
+    void limparApagaRssi()
+    {
+        EstadoMalha m;
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]},"rssi":{"20":-60}})"), 0);
+        m.limpar();
+        QVERIFY(m.nos().isEmpty());
+        m.receberTopologia(topo(R"({"arvore":{"nodeId":1,"subs":[{"nodeId":20}]}})"), 1000);
+        QCOMPARE(rssiDe(m, "20"), QString("sem"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TstEstadoMalha)
