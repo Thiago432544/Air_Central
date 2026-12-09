@@ -598,6 +598,13 @@ void setup() {
   }
 
   mesh.init(MESH_PREFIX, MESH_PASSWORD, &userScheduler, MESH_PORT);
+#if defined(ESP32)
+  // O core Arduino 2.x da ESP32 reconecta sozinho no último AP (o pai antigo)
+  // sempre que a estação cai, e a painlessMesh 1.5.7 só desliga isso no core 3.
+  // Com o pai fora do ar, o nó ficava tentando o mesmo pai para sempre e nunca
+  // procurava outro caminho. Quem escolhe o novo pai é a painlessMesh.
+  WiFi.setAutoReconnect(false);
+#endif
   // A malha tem uma raiz (a ponte): a árvore se organiza em volta dela, e o
   // WiFi.RSSI() de cada nó mede o enlace com o pai (ver docs/REDE.md).
   mesh.setContainsRoot(true);

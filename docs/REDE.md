@@ -90,6 +90,21 @@ A central só mostra essas linhas no `qDebug`. O `tools/console_serial.py`
 mostra tudo com a hora de chegada, o que ajuda a medir quanto tempo a malha
 leva para se reorganizar (tarefa 3).
 
+## Reorganização quando o pai cai
+
+Quando um nó perde o pai, quem procura um novo caminho é a painlessMesh: ela
+busca os APs da malha e liga o nó no de sinal mais forte para o qual ainda não
+tem rota. A árvore antiga não é guardada, então depois de uma queda os nós
+podem voltar em ramos diferentes.
+
+Na ESP32 o nó desliga a reconexão automática do core Arduino
+(`WiFi.setAutoReconnect(false)` no `setup()`). O core 2.x reconecta sozinho no
+último AP (o pai antigo) e a painlessMesh 1.5.7 só desliga isso no core 3. Com
+o pai fora do ar, o nó ficava tentando o mesmo pai para sempre, as buscas da
+malha não rodavam e ele só voltava quando o pai antigo voltava. Testado na
+bancada com a ponte, a CI102 e a CI103: sem o pai, a outra placa passa a entrar
+sozinha na ponte.
+
 ## Onde estão os TODOs
 
 | Tarefa | Arquivo | O que falta |
